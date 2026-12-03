@@ -1,0 +1,321 @@
+.root {
+    -fx-font-family: "Segoe UI", "Inter", sans-serif;
+    -fx-font-size: 13px;
+    -app-bg: #141821;
+    -panel-bg: #1c2230;
+    -panel-bg-2: #232b3b;
+    -panel-border: #313b50;
+    -text-primary: #e6edf7;
+    -text-muted: #9aa7bd;
+    -accent: #3b82f6;
+    -accent-hover: #5b96f7;
+    -danger: #dc2626;
+    -danger-hover: #ef4444;
+}
+
+.app-root {
+    -fx-background-color: -app-bg;
+}
+
+.sidebar {
+    -fx-background-color: #101623;
+    -fx-border-color: transparent -panel-border transparent transparent;
+}
+
+.sidebar-title {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.sidebar-subtitle {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 12px;
+}
+
+.nav-list {
+    -fx-padding: 8 0 0 0;
+}
+
+.nav-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: -text-primary;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 10 12 10 12;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+    -fx-font-size: 13px;
+}
+
+.nav-button:hover {
+    -fx-background-color: #20293a;
+}
+
+.nav-button.active {
+    -fx-background-color: -accent;
+    -fx-text-fill: white;
+}
+
+.content-area, .page {
+    -fx-background-color: -app-bg;
+}
+
+.page-title {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+}
+
+.page-subtitle {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 13px;
+}
+
+.section-title {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.stat-card, .section-card {
+    -fx-background-color: -panel-bg;
+    -fx-background-radius: 10;
+    -fx-border-color: -panel-border;
+    -fx-border-radius: 10;
+    -fx-padding: 16;
+}
+
+.stat-label {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 12px;
+}
+
+.stat-value {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+}
+
+.stat-value-small {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 14px;
+}
+
+.button {
+    -fx-background-color: #2a3447;
+    -fx-text-fill: -text-primary;
+    -fx-background-radius: 8;
+    -fx-padding: 8 14 8 14;
+    -fx-cursor: hand;
+    -fx-border-color: #3a465d;
+    -fx-border-radius: 8;
+}
+
+.button:hover {
+    -fx-background-color: #344158;
+}
+
+.primary-button {
+    -fx-background-color: -accent;
+    -fx-text-fill: white;
+    -fx-border-color: transparent;
+}
+
+.primary-button:hover {
+    -fx-background-color: -accent-hover;
+}
+
+.danger-button {
+    -fx-background-color: #3a1f25;
+    -fx-text-fill: #fca5a5;
+    -fx-border-color: #7f1d1d;
+}
+
+.danger-button:hover {
+    -fx-background-color: #4c232b;
+}
+
+.toolbar {
+    -fx-background-color: -panel-bg;
+    -fx-border-color: transparent transparent -panel-border transparent;
+}
+
+.toolbar-status {
+    -fx-text-fill: -text-primary;
+    -fx-font-weight: bold;
+}
+
+.toolbar-folder {
+    -fx-text-fill: -text-muted;
+}
+
+.photo-split {
+    -fx-background-color: -app-bg;
+    -fx-padding: 0;
+}
+
+.photo-split > .split-pane-divider {
+    -fx-background-color: -panel-border;
+    -fx-padding: 0 1 0 1;
+}
+
+.grid-container, .preview-pane {
+    -fx-background-color: -app-bg;
+}
+
+.grid-scroll {
+    -fx-background: -app-bg;
+    -fx-background-color: -app-bg;
+    -fx-border-color: transparent;
+}
+
+.grid-scroll > .viewport {
+    -fx-background-color: -app-bg;
+}
+
+.thumbnail-grid {
+    -fx-background-color: -app-bg;
+}
+
+.thumb-cell {
+    -fx-background-color: -panel-bg;
+    -fx-background-radius: 10;
+    -fx-border-color: -panel-border;
+    -fx-border-radius: 10;
+    -fx-padding: 8;
+    -fx-cursor: hand;
+}
+
+.thumb-cell:hover {
+    -fx-border-color: #4b6287;
+    -fx-background-color: #212a3a;
+}
+
+.thumb-cell.selected {
+    -fx-border-color: -accent;
+    -fx-background-color: #1d2f4d;
+    -fx-effect: dropshadow(gaussian, rgba(59,130,246,0.35), 10, 0.2, 0, 0);
+}
+
+.thumb-image-holder {
+    -fx-background-color: #111827;
+    -fx-background-radius: 6;
+    -fx-alignment: center;
+}
+
+.thumb-name {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 11px;
+}
+
+.thumb-error {
+    -fx-text-fill: #fca5a5;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-background-color: rgba(127,29,29,0.35);
+    -fx-padding: 4 8 4 8;
+    -fx-background-radius: 4;
+}
+
+.preview-container {
+    -fx-background-color: #111827;
+    -fx-background-radius: 10;
+    -fx-border-color: -panel-border;
+    -fx-border-radius: 10;
+    -fx-min-height: 280;
+}
+
+.preview-meta .label {
+    -fx-text-fill: -text-primary;
+}
+
+.empty-state {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 14px;
+    -fx-padding: 20;
+}
+
+.data-table {
+    -fx-background-color: -panel-bg;
+    -fx-border-color: -panel-border;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #20293a;
+}
+
+.table-view .column-header, .table-view .filler {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -panel-border transparent;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: -text-primary;
+    -fx-font-weight: bold;
+}
+
+.table-view .table-row-cell {
+    -fx-background-color: -panel-bg;
+    -fx-text-fill: -text-primary;
+}
+
+.table-view .table-row-cell:odd {
+    -fx-background-color: #1f2736;
+}
+
+.table-view .table-row-cell:selected {
+    -fx-background-color: #26406b;
+}
+
+.table-view .table-cell {
+    -fx-text-fill: -text-primary;
+    -fx-border-color: transparent;
+    -fx-padding: 8;
+}
+
+.table-view .placeholder .label {
+    -fx-text-fill: -text-muted;
+}
+
+.scroll-bar:vertical, .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: #4b5568;
+    -fx-background-radius: 4;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: #64748b;
+}
+
+.split-pane {
+    -fx-background-color: -app-bg;
+}
+
+.label {
+    -fx-text-fill: -text-primary;
+}
+
+.dialog-pane {
+    -fx-background-color: -panel-bg;
+}
+
+.dialog-pane .label {
+    -fx-text-fill: -text-primary;
+}
+
+.dialog-pane .content.label {
+    -fx-text-fill: -text-primary;
+}
+
+.text-input-dialog .text-field, .text-field {
+    -fx-background-color: #111827;
+    -fx-text-fill: -text-primary;
+    -fx-border-color: -panel-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}

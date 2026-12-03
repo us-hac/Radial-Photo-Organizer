@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.radialorganizer.controller.DashboardController"
+      spacing="20" styleClass="page">
+    <padding><Insets top="32" right="32" bottom="32" left="32"/></padding>
+
+    <Label text="Dashboard" styleClass="page-title"/>
+    <Label text="Overview of your photo organization workspace." styleClass="page-subtitle"/>
+
+    <FlowPane hgap="16" vgap="16">
+        <VBox styleClass="stat-card" spacing="8" prefWidth="240">
+            <Label text="Destination Folders" styleClass="stat-label"/>
+            <Label fx:id="destinationCountLabel" text="0" styleClass="stat-value"/>
+        </VBox>
+        <VBox styleClass="stat-card" spacing="8" prefWidth="240">
+            <Label text="Current Source Folder" styleClass="stat-label"/>
+            <Label fx:id="sourceFolderLabel" text="-" styleClass="stat-value-small" wrapText="true"/>
+        </VBox>
+        <VBox styleClass="stat-card" spacing="8" prefWidth="240">
+            <Label text="Total Photos Organized" styleClass="stat-label"/>
+            <Label text="0" styleClass="stat-value"/>
+        </VBox>
+        <VBox styleClass="stat-card" spacing="8" prefWidth="240">
+            <Label text="Successful Operations" styleClass="stat-label"/>
+            <Label text="0" styleClass="stat-value"/>
+        </VBox>
+        <VBox styleClass="stat-card" spacing="8" prefWidth="240">
+            <Label text="Failed Operations" styleClass="stat-label"/>
+            <Label text="0" styleClass="stat-value"/>
+        </VBox>
+    </FlowPane>
+
+    <VBox styleClass="section-card" spacing="8">
+        <Label text="Recent Activity" styleClass="section-title"/>
+        <Label text="-" styleClass="page-subtitle"/>
+    </VBox>
+</VBox>
