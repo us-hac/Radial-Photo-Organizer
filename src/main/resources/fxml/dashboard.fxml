@@ -24,20 +24,22 @@
         </VBox>
         <VBox styleClass="stat-card" spacing="8" prefWidth="240">
             <Label text="Total Photos Organized" styleClass="stat-label"/>
-            <Label text="0" styleClass="stat-value"/>
+            <Label fx:id="totalOrganizedLabel" text="0" styleClass="stat-value"/>
         </VBox>
         <VBox styleClass="stat-card" spacing="8" prefWidth="240">
             <Label text="Successful Operations" styleClass="stat-label"/>
-            <Label text="0" styleClass="stat-value"/>
+            <Label fx:id="successCountLabel" text="0" styleClass="stat-value"/>
         </VBox>
         <VBox styleClass="stat-card" spacing="8" prefWidth="240">
             <Label text="Failed Operations" styleClass="stat-label"/>
-            <Label text="0" styleClass="stat-value"/>
+            <Label fx:id="failedCountLabel" text="0" styleClass="stat-value"/>
         </VBox>
     </FlowPane>
 
     <VBox styleClass="section-card" spacing="8">
         <Label text="Recent Activity" styleClass="section-title"/>
-        <Label text="-" styleClass="page-subtitle"/>
+        <VBox fx:id="recentActivityBox" spacing="4">
+            <Label text="No sorting activity yet." styleClass="page-subtitle"/>
+        </VBox>
     </VBox>
 </VBox>

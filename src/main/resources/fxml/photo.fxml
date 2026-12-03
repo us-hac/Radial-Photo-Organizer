@@ -2,11 +2,15 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressBar?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
@@ -17,15 +21,33 @@
             fx:controller="com.radialorganizer.controller.PhotoController"
             styleClass="page" fx:id="rootPane">
     <top>
-        <HBox spacing="10" alignment="CENTER_LEFT" styleClass="toolbar">
-            <padding><Insets top="16" right="16" bottom="16" left="16"/></padding>
-            <Button text="Select Source Folder" onAction="#handleSelectSourceFolder" styleClass="primary-button"/>
-            <Button text="Previous" onAction="#handlePrevious"/>
-            <Button text="Next" onAction="#handleNext"/>
-            <Label fx:id="selectionLabel" text="No folder selected" styleClass="toolbar-status"/>
-            <Region HBox.hgrow="ALWAYS"/>
-            <Label fx:id="folderLabel" text="" styleClass="toolbar-folder" wrapText="true"/>
-        </HBox>
+        <VBox spacing="0">
+            <HBox spacing="10" alignment="CENTER_LEFT" styleClass="toolbar">
+                <padding><Insets top="16" right="16" bottom="10" left="16"/></padding>
+                <Button text="Select Source Folder" onAction="#handleSelectSourceFolder" styleClass="primary-button"/>
+                <Button text="Previous" onAction="#handlePrevious"/>
+                <Button text="Next" onAction="#handleNext"/>
+                <Label fx:id="selectionLabel" text="No folder selected" styleClass="toolbar-status"/>
+                <Label fx:id="sortProgressLabel" text="" styleClass="toolbar-folder"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label text="Duplicate policy:" styleClass="toolbar-folder"/>
+                <!-- Temporary move control policy selector; radial menu replaces move buttons in Milestone 3 -->
+                <ComboBox fx:id="duplicatePolicyCombo" prefWidth="120"/>
+                <CheckBox fx:id="hideProcessedCheck" text="Hide processed" styleClass="toolbar-folder"/>
+                <Label fx:id="folderLabel" text="" styleClass="toolbar-folder" wrapText="true"/>
+            </HBox>
+            <!-- Temporary move controls: replaced by radial menu in Milestone 3. Keys 1-9 map to first 9 destinations. -->
+            <HBox spacing="10" alignment="CENTER_LEFT" styleClass="toolbar">
+                <padding><Insets top="0" right="16" bottom="10" left="16"/></padding>
+                <Label text="Move to (temporary):" styleClass="toolbar-folder"/>
+                <FlowPane fx:id="moveButtonsPane" hgap="8" vgap="8" HBox.hgrow="ALWAYS"/>
+            </HBox>
+            <HBox spacing="10" alignment="CENTER_LEFT" styleClass="toolbar">
+                <padding><Insets top="0" right="16" bottom="12" left="16"/></padding>
+                <ProgressBar fx:id="moveProgressBar" prefWidth="260" progress="0"/>
+                <Label fx:id="moveProgressLabel" text="" styleClass="toolbar-folder"/>
+            </HBox>
+        </VBox>
     </top>
     <center>
         <SplitPane dividerPositions="0.62" styleClass="photo-split">

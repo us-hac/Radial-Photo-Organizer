@@ -7,13 +7,16 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.layout.StackPane;
 import javafx.util.Callback;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 
 public class MainController {
+    private static final Logger log = LoggerFactory.getLogger(MainController.class);
+
     @FXML private StackPane contentArea;
     @FXML private Button dashboardNav;
     @FXML private Button photoNav;
@@ -58,6 +61,7 @@ public class MainController {
             }
             contentArea.getChildren().setAll(cache.get(dashboardNav));
         } catch (Exception e) {
+            log.error("Unable to open Dashboard", e);
             showError("Unable to open Dashboard", e);
         }
     }
@@ -75,10 +79,16 @@ public class MainController {
                         dashboardController.setCurrentSourceFolder(folder);
                     }
                 });
+                photoController.setOnSortingChanged(() -> {
+                    if (dashboardController != null) {
+                        dashboardController.refresh();
+                    }
+                });
                 cache.put(photoNav, view);
             }
             contentArea.getChildren().setAll(cache.get(photoNav));
         } catch (Exception e) {
+            log.error("Unable to open Photo Organizer", e);
             showError("Unable to open Photo Organizer", e);
         }
     }
@@ -95,11 +105,15 @@ public class MainController {
                     if (dashboardController != null) {
                         dashboardController.refresh();
                     }
+                    if (photoController != null) {
+                        photoController.refreshDestinations();
+                    }
                 });
                 cache.put(destinationNav, view);
             }
             contentArea.getChildren().setAll(cache.get(destinationNav));
         } catch (Exception e) {
+            log.error("Unable to open Destination Folders", e);
             showError("Unable to open Destination Folders", e);
         }
     }
@@ -126,6 +140,7 @@ public class MainController {
             }
             contentArea.getChildren().setAll(cache.get(nav));
         } catch (Exception e) {
+            log.error("Unable to open {}", title, e);
             showError("Unable to open " + title, e);
         }
     }
@@ -156,6 +171,5 @@ public class MainController {
         alert.setHeaderText(header);
         alert.setContentText("The page could not be loaded. Please try again.");
         alert.showAndWait();
-        e.printStackTrace();
     }
 }

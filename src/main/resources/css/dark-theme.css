@@ -319,3 +319,64 @@
     -fx-border-radius: 6;
     -fx-background-radius: 6;
 }
+
+.thumb-cell.processed {
+    -fx-opacity: 0.45;
+}
+
+.thumb-processed-badge {
+    -fx-text-fill: white;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-background-color: rgba(34,197,94,0.9);
+    -fx-background-radius: 10;
+    -fx-padding: 2 6 2 6;
+}
+
+.move-dest-button {
+    -fx-background-color: #253047;
+    -fx-text-fill: -text-primary;
+    -fx-border-color: #3a465d;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 6 10 6 10;
+}
+
+.move-dest-button:hover {
+    -fx-background-color: #344158;
+}
+
+.combo-box {
+    -fx-background-color: #111827;
+    -fx-border-color: -panel-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.combo-box .list-cell {
+    -fx-text-fill: -text-primary;
+    -fx-background-color: #111827;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: #1c2230;
+}
+
+.check-box {
+    -fx-text-fill: -text-primary;
+}
+
+.check-box .box {
+    -fx-background-color: #111827;
+    -fx-border-color: -panel-border;
+}
+
+.progress-bar {
+    -fx-accent: -accent;
+}
+
+.progress-bar .track {
+    -fx-background-color: #111827;
+    -fx-border-color: -panel-border;
+    -fx-background-radius: 6;
+}

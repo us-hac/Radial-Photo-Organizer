@@ -1,13 +1,24 @@
 package com.radialorganizer.controller;
 
+import com.radialorganizer.manager.FolderManager;
 import com.radialorganizer.manager.PhotoManager;
+import com.radialorganizer.model.BatchResult;
+import com.radialorganizer.model.Destination;
+import com.radialorganizer.model.DuplicatePolicy;
 import com.radialorganizer.model.Photo;
+import com.radialorganizer.model.SortResult;
+import com.radialorganizer.service.HistoryService;
+import com.radialorganizer.service.SortingService;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -16,11 +27,15 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -31,13 +46,17 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public class PhotoController {
+    private static final Logger log = LoggerFactory.getLogger(PhotoController.class);
     private static final double THUMBNAIL_SIZE = 160;
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
@@ -55,18 +74,42 @@ public class PhotoController {
     @FXML private Label previewDimensionsLabel;
     @FXML private Label previewModifiedLabel;
 
+    // Milestone 2 temporary move controls (replace with radial menu in Milestone 3)
+    @FXML private FlowPane moveButtonsPane;
+    @FXML private ComboBox<DuplicatePolicy> duplicatePolicyCombo;
+    @FXML private CheckBox hideProcessedCheck;
+    @FXML private ProgressBar moveProgressBar;
+    @FXML private Label moveProgressLabel;
+    @FXML private Label sortProgressLabel;
+
     private final PhotoManager photoManager;
+    private final FolderManager folderManager;
+    private final SortingService sortingService;
+    private final HistoryService historyService;
+
     private final List<Photo> photos = new ArrayList<>();
     private final List<VBox> cells = new ArrayList<>();
     private final LinkedHashSet<Integer> selectedIndices = new LinkedHashSet<>();
+    private final Set<Integer> processedIndices = new HashSet<>();
     private int anchorIndex = -1;
     private int lastSelectedIndex = -1;
     private String currentSourceFolder;
     private Consumer<String> onSourceFolderChanged;
+    private Runnable onSortingChanged;
     private Image currentPreviewImage;
+    private List<Destination> activeDestinations = new ArrayList<>();
+    private long currentSessionId = -1;
+    private boolean moveInProgress = false;
+    private int sessionMoved = 0;
+    private int sessionSkipped = 0;
+    private int sessionFailed = 0;
 
-    public PhotoController(PhotoManager photoManager) {
+    public PhotoController(PhotoManager photoManager, FolderManager folderManager,
+                           SortingService sortingService, HistoryService historyService) {
         this.photoManager = photoManager;
+        this.folderManager = folderManager;
+        this.sortingService = sortingService;
+        this.historyService = historyService;
     }
 
     @FXML
@@ -76,8 +119,23 @@ public class PhotoController {
         previewPlaceholder.setVisible(true);
         previewImageView.setVisible(false);
         updateSelectionStatus();
+        updateSortProgress();
 
-        // Adapt thumbnail columns to available width for different resolutions/scaling.
+        duplicatePolicyCombo.getItems().setAll(DuplicatePolicy.RENAME, DuplicatePolicy.SKIP, DuplicatePolicy.CANCEL);
+        duplicatePolicyCombo.setValue(DuplicatePolicy.RENAME);
+        duplicatePolicyCombo.valueProperty().addListener((obs, oldV, newV) -> {
+            if (newV != null) saveDuplicatePolicy(newV);
+        });
+        loadDuplicatePolicy();
+
+        hideProcessedCheck.setSelected(true);
+        hideProcessedCheck.selectedProperty().addListener((obs, o, n) -> applyProcessedVisibility());
+
+        moveProgressBar.setVisible(false);
+        moveProgressBar.setManaged(false);
+        moveProgressLabel.setVisible(false);
+        moveProgressLabel.setManaged(false);
+
         gridScrollPane.viewportBoundsProperty().addListener((obs, oldB, newB) -> {
             double width = newB.getWidth();
             if (width > 0) {
@@ -86,22 +144,88 @@ public class PhotoController {
             }
         });
 
-        // Keyboard shortcuts: Left/Right for navigation, Ctrl+A for select all.
         rootPane.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
         rootPane.setFocusTraversable(true);
         rootPane.sceneProperty().addListener((obs, oldScene, newScene) -> {
-            if (newScene != null) {
-                Platform.runLater(rootPane::requestFocus);
-            }
+            if (newScene != null) Platform.runLater(rootPane::requestFocus);
         });
+
+        refreshDestinations();
     }
 
     public void setOnSourceFolderChanged(Consumer<String> onSourceFolderChanged) {
         this.onSourceFolderChanged = onSourceFolderChanged;
     }
 
+    public void setOnSortingChanged(Runnable onSortingChanged) {
+        this.onSortingChanged = onSortingChanged;
+    }
+
     public String getCurrentSourceFolder() {
         return currentSourceFolder;
+    }
+
+    public void refreshDestinations() {
+        Task<List<Destination>> task = new Task<>() {
+            @Override
+            protected List<Destination> call() throws Exception {
+                return folderManager.getAllDestinations().stream()
+                        .filter(Destination::isActive)
+                        .collect(Collectors.toList());
+            }
+        };
+        task.setOnSucceeded(e -> {
+            activeDestinations = task.getValue();
+            rebuildMoveButtons();
+        });
+        task.setOnFailed(e -> log.error("Failed to load destinations for move buttons", task.getException()));
+        Thread t = new Thread(task, "load-destinations-for-move");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void rebuildMoveButtons() {
+        moveButtonsPane.getChildren().clear();
+        for (int i = 0; i < activeDestinations.size(); i++) {
+            Destination dest = activeDestinations.get(i);
+            int index = i;
+            String label = (i < 9 ? (i + 1) + ": " : "") + dest.getFolderName();
+            Button btn = new Button(label);
+            btn.getStyleClass().add("move-dest-button");
+            btn.setDisable(moveInProgress || getSelectedUnprocessedIndices().isEmpty());
+            btn.setOnAction(e -> handleMoveToDestination(dest));
+            btn.setMnemonicParsing(false);
+            moveButtonsPane.getChildren().add(btn);
+        }
+        updateMoveControlsState();
+    }
+
+    private void loadDuplicatePolicy() {
+        Task<DuplicatePolicy> task = new Task<>() {
+            @Override
+            protected DuplicatePolicy call() throws Exception {
+                return historyService.getDuplicatePolicy();
+            }
+        };
+        task.setOnSucceeded(e -> duplicatePolicyCombo.setValue(task.getValue()));
+        task.setOnFailed(e -> log.warn("Could not load duplicate policy, using RENAME", task.getException()));
+        Thread t = new Thread(task, "load-duplicate-policy");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void saveDuplicatePolicy(DuplicatePolicy policy) {
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                historyService.setDuplicatePolicy(policy);
+                return null;
+            }
+        };
+        task.setOnFailed(e -> log.warn("Could not save duplicate policy", task.getException()));
+        Thread t = new Thread(task, "save-duplicate-policy");
+        t.setDaemon(true);
+        t.start();
     }
 
     @FXML
@@ -128,8 +252,14 @@ public class PhotoController {
         thumbnailGrid.getChildren().clear();
         photos.clear();
         cells.clear();
+        processedIndices.clear();
         clearSelection(false);
         clearPreview();
+        sessionMoved = 0;
+        sessionSkipped = 0;
+        sessionFailed = 0;
+        currentSessionId = -1;
+        updateSortProgress();
 
         Task<List<Photo>> scanTask = new Task<>() {
             @Override
@@ -151,13 +281,17 @@ public class PhotoController {
                 emptyStateLabel.setVisible(true);
             } else {
                 emptyStateLabel.setVisible(false);
-                selectSingle(0);
+                startSession(currentSourceFolder);
+                selectSingle(nextUnprocessedFrom(-1, 1));
             }
             updateSelectionStatus();
+            updateSortProgress();
+            updateMoveControlsState();
         });
         scanTask.setOnFailed(e -> {
             emptyStateLabel.setText("Could not load the selected folder.");
             emptyStateLabel.setVisible(true);
+            log.error("Failed to scan folder {}", folder, scanTask.getException());
             showError("Folder Load Failed", "The selected folder could not be scanned. Please check permissions and try again.", scanTask.getException());
         });
         Thread t = new Thread(scanTask, "photo-scan");
@@ -165,6 +299,46 @@ public class PhotoController {
         t.start();
     }
 
+    private void startSession(String sourceFolder) {
+        Task<Long> task = new Task<>() {
+            @Override
+            protected Long call() throws Exception {
+                return historyService.startSession(sourceFolder).getId();
+            }
+        };
+        task.setOnSucceeded(e -> {
+            currentSessionId = task.getValue();
+            log.info("Started sorting session {} for {}", currentSessionId, sourceFolder);
+        });
+        task.setOnFailed(e -> log.error("Failed to create sorting session", task.getException()));
+        Thread t = new Thread(task, "create-session");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void completeSessionIfDone() {
+        if (photos.isEmpty()) return;
+        boolean allProcessed = processedIndices.size() >= photos.size();
+        if (!allProcessed) return;
+        log.info("All photos processed in session {}", currentSessionId);
+        if (currentSessionId > 0) {
+            long sid = currentSessionId;
+            Task<Void> task = new Task<>() {
+                @Override
+                protected Void call() throws Exception {
+                    historyService.completeSession(sid);
+                    return null;
+                }
+            };
+            task.setOnFailed(e -> log.error("Failed to complete session {}", sid, task.getException()));
+            Thread t = new Thread(task, "complete-session");
+            t.setDaemon(true);
+            t.start();
+        }
+        showInfo("All photos sorted!",
+                "Session complete. Moved: " + sessionMoved + ", Skipped: " + sessionSkipped + ", Failed: " + sessionFailed + ".");
+        if (onSortingChanged != null) onSortingChanged.run();
+    }
     private void buildGrid() {
         thumbnailGrid.getChildren().clear();
         cells.clear();
@@ -188,7 +362,13 @@ public class PhotoController {
         errorIndicator.setVisible(false);
         errorIndicator.setManaged(false);
 
-        StackPane imageHolder = new StackPane(imageView, errorIndicator);
+        Label processedBadge = new Label("✓");
+        processedBadge.getStyleClass().add("thumb-processed-badge");
+        processedBadge.setVisible(false);
+        processedBadge.setManaged(false);
+        StackPane.setAlignment(processedBadge, Pos.TOP_RIGHT);
+
+        StackPane imageHolder = new StackPane(imageView, errorIndicator, processedBadge);
         imageHolder.getStyleClass().add("thumb-image-holder");
         imageHolder.setPrefSize(THUMBNAIL_SIZE + 8, THUMBNAIL_SIZE + 8);
         imageHolder.setMinSize(THUMBNAIL_SIZE + 8, THUMBNAIL_SIZE + 8);
@@ -211,22 +391,18 @@ public class PhotoController {
     }
 
     private void loadThumbnail(Photo photo, ImageView imageView, Label errorIndicator) {
-        // Load at a small requested width so full-resolution images are never held in memory for the grid.
         String uri = photo.getPath().toUri().toString();
         Image image = new Image(uri, THUMBNAIL_SIZE, THUMBNAIL_SIZE, true, true, true);
         imageView.setImage(image);
 
         image.errorProperty().addListener((obs, wasError, isError) -> {
-            if (isError) {
-                markUnreadable(photo, imageView, errorIndicator);
-            }
+            if (isError) markUnreadable(photo, imageView, errorIndicator);
         });
         image.progressProperty().addListener((obs, oldP, newP) -> {
             if (newP.doubleValue() >= 1.0 && image.isError()) {
                 markUnreadable(photo, imageView, errorIndicator);
             }
         });
-        // If image failed synchronously (rare with backgroundLoading), handle it.
         if (image.isError()) {
             markUnreadable(photo, imageView, errorIndicator);
         }
@@ -240,10 +416,9 @@ public class PhotoController {
     }
 
     private void handleCellClick(MouseEvent event, int index) {
-        if (event.getButton() != MouseButton.PRIMARY) {
-            return;
-        }
+        if (event.getButton() != MouseButton.PRIMARY) return;
         rootPane.requestFocus();
+        if (isProcessed(index)) return; // processed photos excluded from selection
         if (event.isShiftDown()) {
             selectRange(anchorIndex < 0 ? index : anchorIndex, index);
         } else if (event.isControlDown()) {
@@ -255,18 +430,22 @@ public class PhotoController {
     }
 
     private void selectSingle(int index) {
-        if (index < 0 || index >= photos.size()) return;
+        if (index < 0 || index >= photos.size()) {
+            clearSelection(true);
+            return;
+        }
         selectedIndices.clear();
         selectedIndices.add(index);
         anchorIndex = index;
         lastSelectedIndex = index;
         refreshSelectionStyles();
         updateSelectionStatus();
+        updateMoveControlsState();
         showPreview(index);
     }
 
     private void toggleSelection(int index) {
-        if (index < 0 || index >= photos.size()) return;
+        if (index < 0 || index >= photos.size() || isProcessed(index)) return;
         if (selectedIndices.contains(index)) {
             selectedIndices.remove(index);
             if (lastSelectedIndex == index) {
@@ -279,6 +458,7 @@ public class PhotoController {
         anchorIndex = index;
         refreshSelectionStyles();
         updateSelectionStatus();
+        updateMoveControlsState();
         if (lastSelectedIndex >= 0) {
             showPreview(lastSelectedIndex);
         } else {
@@ -292,27 +472,34 @@ public class PhotoController {
         int end = Math.min(photos.size() - 1, Math.max(from, to));
         selectedIndices.clear();
         for (int i = start; i <= end; i++) {
-            selectedIndices.add(i);
+            if (!isProcessed(i)) selectedIndices.add(i);
         }
         lastSelectedIndex = to;
+        if (isProcessed(lastSelectedIndex) && !selectedIndices.isEmpty()) {
+            lastSelectedIndex = selectedIndices.getLast();
+        }
         refreshSelectionStyles();
         updateSelectionStatus();
-        showPreview(lastSelectedIndex);
+        updateMoveControlsState();
+        if (lastSelectedIndex >= 0) showPreview(lastSelectedIndex);
     }
 
     private void selectAll() {
         if (photos.isEmpty()) return;
         selectedIndices.clear();
         for (int i = 0; i < photos.size(); i++) {
-            selectedIndices.add(i);
+            if (!isProcessed(i)) selectedIndices.add(i);
         }
-        if (lastSelectedIndex < 0) {
-            lastSelectedIndex = 0;
+        if (selectedIndices.isEmpty()) {
+            lastSelectedIndex = -1;
+        } else if (lastSelectedIndex < 0 || isProcessed(lastSelectedIndex)) {
+            lastSelectedIndex = selectedIndices.getLast();
         }
-        anchorIndex = 0;
+        anchorIndex = selectedIndices.isEmpty() ? -1 : selectedIndices.getFirst();
         refreshSelectionStyles();
         updateSelectionStatus();
-        showPreview(lastSelectedIndex);
+        updateMoveControlsState();
+        if (lastSelectedIndex >= 0) showPreview(lastSelectedIndex);
     }
 
     private void clearSelection(boolean updateUi) {
@@ -322,6 +509,7 @@ public class PhotoController {
         if (updateUi) {
             refreshSelectionStyles();
             updateSelectionStatus();
+            updateMoveControlsState();
             clearPreview();
         }
     }
@@ -329,16 +517,61 @@ public class PhotoController {
     private void refreshSelectionStyles() {
         for (int i = 0; i < cells.size(); i++) {
             VBox cell = cells.get(i);
+            cell.getStyleClass().remove("selected");
             if (selectedIndices.contains(i)) {
-                if (!cell.getStyleClass().contains("selected")) {
-                    cell.getStyleClass().add("selected");
-                }
-            } else {
-                cell.getStyleClass().remove("selected");
+                cell.getStyleClass().add("selected");
             }
         }
     }
 
+    private boolean isProcessed(int index) {
+        return processedIndices.contains(index);
+    }
+
+    private void markProcessed(int index) {
+        processedIndices.add(index);
+        selectedIndices.remove(index);
+        if (index >= 0 && index < cells.size()) {
+            VBox cell = cells.get(index);
+            if (!cell.getStyleClass().contains("processed")) {
+                cell.getStyleClass().add("processed");
+            }
+            StackPane holder = (StackPane) cell.getChildren().get(0);
+            for (var node : holder.getChildren()) {
+                if (node.getStyleClass().contains("thumb-processed-badge")) {
+                    node.setVisible(true);
+                    node.setManaged(true);
+                }
+            }
+            applyProcessedVisibilityForCell(index);
+        }
+    }
+
+    private void applyProcessedVisibility() {
+        for (int i = 0; i < cells.size(); i++) {
+            applyProcessedVisibilityForCell(i);
+        }
+    }
+
+    private void applyProcessedVisibilityForCell(int index) {
+        if (index < 0 || index >= cells.size()) return;
+        boolean hide = hideProcessedCheck != null && hideProcessedCheck.isSelected() && isProcessed(index);
+        VBox cell = cells.get(index);
+        cell.setVisible(!hide);
+        cell.setManaged(!hide);
+    }
+
+    private List<Integer> getSelectedUnprocessedIndices() {
+        return selectedIndices.stream().filter(i -> !isProcessed(i)).sorted().collect(Collectors.toList());
+    }
+
+    private void updateMoveControlsState() {
+        boolean hasSelection = !getSelectedUnprocessedIndices().isEmpty();
+        for (var node : moveButtonsPane.getChildren()) {
+            node.setDisable(moveInProgress || !hasSelection);
+        }
+        duplicatePolicyCombo.setDisable(moveInProgress);
+    }
     private void updateSelectionStatus() {
         int count = selectedIndices.size();
         if (photos.isEmpty()) {
@@ -352,6 +585,195 @@ public class PhotoController {
         }
     }
 
+    private void updateSortProgress() {
+        if (photos.isEmpty()) {
+            sortProgressLabel.setText("");
+        } else {
+            sortProgressLabel.setText(processedIndices.size() + " of " + photos.size() + " processed");
+        }
+    }
+
+    private void handleMoveToDestination(Destination destination) {
+        if (moveInProgress || destination == null) return;
+        List<Integer> indices = getSelectedUnprocessedIndices();
+        if (indices.isEmpty()) return;
+
+        Path destPath = Path.of(destination.getFolderPath());
+        List<Path> sources = new ArrayList<>();
+        for (int idx : indices) {
+            Photo p = photos.get(idx);
+            sources.add(p.getPath());
+        }
+
+        DuplicatePolicy policy = duplicatePolicyCombo.getValue() == null ? DuplicatePolicy.RENAME : duplicatePolicyCombo.getValue();
+        int total = sources.size();
+        int maxIndex = indices.stream().mapToInt(Integer::intValue).max().orElse(-1);
+
+        moveInProgress = true;
+        updateMoveControlsState();
+        moveProgressBar.setProgress(0);
+        moveProgressBar.setVisible(true);
+        moveProgressBar.setManaged(true);
+        moveProgressLabel.setText("Moving 0 of " + total);
+        moveProgressLabel.setVisible(true);
+        moveProgressLabel.setManaged(true);
+
+        log.info("Starting batch move: {} file(s) to {} with policy {}", total, destPath, policy);
+
+        Task<BatchResult> task = new Task<>() {
+            @Override
+            protected BatchResult call() {
+                return sortingService.sortFiles(sources, destPath, policy, currentSessionId, progress -> {
+                    updateProgress(progress.completed(), progress.total());
+                    updateMessage("Moving " + progress.completed() + " of " + progress.total());
+                });
+            }
+        };
+        moveProgressBar.progressProperty().bind(task.progressProperty());
+        moveProgressLabel.textProperty().bind(task.messageProperty());
+
+        task.setOnSucceeded(e -> {
+            moveProgressBar.progressProperty().unbind();
+            moveProgressLabel.textProperty().unbind();
+            finishMove(task.getValue(), indices, maxIndex, total);
+        });
+        task.setOnFailed(e -> {
+            moveProgressBar.progressProperty().unbind();
+            moveProgressLabel.textProperty().unbind();
+            moveInProgress = false;
+            moveProgressBar.setVisible(false);
+            moveProgressBar.setManaged(false);
+            moveProgressLabel.setVisible(false);
+            moveProgressLabel.setManaged(false);
+            updateMoveControlsState();
+            log.error("Batch move task failed unexpectedly", task.getException());
+            showError("Move Failed", "An unexpected error occurred while moving files.", task.getException());
+        });
+
+        Thread t = new Thread(task, "batch-move");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void finishMove(BatchResult batch, List<Integer> selectedIndicesAtStart, int maxIndex, int requestedCount) {
+        moveInProgress = false;
+        moveProgressBar.setVisible(false);
+        moveProgressBar.setManaged(false);
+        moveProgressLabel.setVisible(false);
+        moveProgressLabel.setManaged(false);
+
+        List<SortResult> results = batch.getResults();
+        int moved = 0;
+        int skipped = 0;
+        int failed = 0;
+        List<String> failures = new ArrayList<>();
+
+        // Map results back to selected indices in order
+        for (int i = 0; i < results.size() && i < selectedIndicesAtStart.size(); i++) {
+            SortResult r = results.get(i);
+            int photoIndex = selectedIndicesAtStart.get(i);
+            if (r.isSuccess()) {
+                moved++;
+                sessionMoved++;
+                Photo p = photos.get(photoIndex);
+                if (r.getFinalPath() != null) {
+                    p.setPath(r.getFinalPath());
+                    p.setFileName(r.getFinalFilename());
+                }
+                markProcessed(photoIndex);
+            } else if (r.isSkipped()) {
+                skipped++;
+                sessionSkipped++;
+            } else if (r.isFailed()) {
+                failed++;
+                sessionFailed++;
+                String reason = r.getErrorMessage() == null ? "Unknown error" : r.getErrorMessage();
+                failures.add(r.getOriginalFilename() + ": " + reason);
+            }
+        }
+
+        // After batch: failed/skipped stay unprocessed and stay selected.
+        selectedIndices.clear();
+        for (int i = 0; i < results.size() && i < selectedIndicesAtStart.size(); i++) {
+            SortResult r = results.get(i);
+            if (!r.isSuccess()) {
+                int idx = selectedIndicesAtStart.get(i);
+                if (!isProcessed(idx)) selectedIndices.add(idx);
+            }
+        }
+
+        refreshSelectionStyles();
+        updateSelectionStatus();
+        updateSortProgress();
+        updateMoveControlsState();
+        applyProcessedVisibility();
+
+        if (moved > 0) {
+            advanceAfterMove(selectedIndicesAtStart, maxIndex, moved == 1);
+        } else {
+            // All failed or skipped - stay where we are, keep selection/preview.
+            if (lastSelectedIndex >= 0 && lastSelectedIndex < photos.size()) {
+                showPreview(lastSelectedIndex);
+            } else if (!selectedIndices.isEmpty()) {
+                lastSelectedIndex = selectedIndices.getLast();
+                showPreview(lastSelectedIndex);
+            }
+        }
+
+        String summary = "Moved: " + moved + ", Skipped: " + skipped + ", Failed: " + failed + ".";
+        if (batch.isCancelled()) {
+            summary += " Batch cancelled by duplicate policy; remaining files were not touched.";
+        }
+        log.info("Batch move finished. {}", summary);
+
+        if (failed > 0) {
+            showError("Move completed with errors", summary + "\n\n" + String.join("\n", failures), null);
+        } else {
+            showInfo("Move completed", summary);
+        }
+
+        if (onSortingChanged != null) onSortingChanged.run();
+        completeSessionIfDone();
+    }
+
+    private void advanceAfterMove(List<Integer> selectedIndicesAtStart, int maxIndex, boolean single) {
+        int start = single ? selectedIndicesAtStart.get(0) : maxIndex;
+        int next = nextUnprocessedAfter(start);
+        if (next < 0) {
+            next = firstUnprocessedBefore(start);
+        }
+        if (next >= 0) {
+            selectSingle(next);
+            scrollToIndex(next);
+        } else {
+            clearSelection(true);
+            updateMoveControlsState();
+        }
+    }
+
+    private int nextUnprocessedFrom(int startExclusive, int direction) {
+        if (photos.isEmpty()) return -1;
+        int i = startExclusive + direction;
+        while (i >= 0 && i < photos.size()) {
+            if (!isProcessed(i)) return i;
+            i += direction;
+        }
+        return -1;
+    }
+
+    private int nextUnprocessedAfter(int index) {
+        for (int i = index + 1; i < photos.size(); i++) {
+            if (!isProcessed(i)) return i;
+        }
+        return -1;
+    }
+
+    private int firstUnprocessedBefore(int index) {
+        for (int i = index - 1; i >= 0; i--) {
+            if (!isProcessed(i)) return i;
+        }
+        return -1;
+    }
     private void showPreview(int index) {
         if (index < 0 || index >= photos.size()) {
             clearPreview();
@@ -364,14 +786,12 @@ public class PhotoController {
         previewDimensionsLabel.setText("Dimensions: loading...");
         loadDimensionsAsync(photo, index);
 
-        // Release previous preview image reference before loading a new one.
         if (currentPreviewImage != null) {
             previewImageView.setImage(null);
             currentPreviewImage = null;
         }
 
         String uri = photo.getPath().toUri().toString();
-        // Load at a reasonable preview size; preserveRatio keeps aspect ratio and avoids full-res decode when possible.
         Image image = new Image(uri, 1600, 1600, true, true, true);
         currentPreviewImage = image;
         previewImageView.setImage(image);
@@ -384,14 +804,10 @@ public class PhotoController {
             }
         });
         image.widthProperty().addListener((obs, oldW, newW) -> {
-            if (currentPreviewImage == image) {
-                updateDimensionsLabel(image);
-            }
+            if (currentPreviewImage == image) updateDimensionsLabel(image);
         });
         image.heightProperty().addListener((obs, oldH, newH) -> {
-            if (currentPreviewImage == image) {
-                updateDimensionsLabel(image);
-            }
+            if (currentPreviewImage == image) updateDimensionsLabel(image);
         });
         if (image.getProgress() >= 1.0) {
             updateDimensionsLabel(image);
@@ -432,7 +848,6 @@ public class PhotoController {
                         int h = reader.getHeight(0);
                         return w + " x " + h;
                     } catch (IOException ignored) {
-                        // Try next reader or fall back.
                     } finally {
                         reader.dispose();
                     }
@@ -445,7 +860,6 @@ public class PhotoController {
                 previewDimensionsLabel.setText("Dimensions: " + task.getValue());
             } else if (lastSelectedIndex == selectedIndex && task.getValue() == null
                     && "Dimensions: loading...".equals(previewDimensionsLabel.getText())) {
-                // Keep loading label; Image listeners may fill it in, or we mark unavailable on error.
                 previewDimensionsLabel.setText("Dimensions: unavailable");
             }
         });
@@ -501,11 +915,17 @@ public class PhotoController {
 
     private void navigate(int delta) {
         if (photos.isEmpty()) return;
-        int base = lastSelectedIndex >= 0 ? lastSelectedIndex : 0;
+        boolean showProcessed = hideProcessedCheck != null && !hideProcessedCheck.isSelected();
+        int base = lastSelectedIndex >= 0 ? lastSelectedIndex : (delta > 0 ? -1 : photos.size());
         int next = base + delta;
-        if (next < 0 || next >= photos.size()) return;
-        selectSingle(next);
-        scrollToIndex(next);
+        while (next >= 0 && next < photos.size()) {
+            if (showProcessed || !isProcessed(next)) {
+                selectSingle(next);
+                scrollToIndex(next);
+                return;
+            }
+            next += delta;
+        }
     }
 
     private void scrollToIndex(int index) {
@@ -531,6 +951,19 @@ public class PhotoController {
         } else if (event.getCode() == KeyCode.A && event.isControlDown()) {
             selectAll();
             event.consume();
+        } else if (!moveInProgress && event.getCode().isDigitKey()) {
+            // Keys 1-9 mapped to first nine destinations (temporary control for Milestone 3 replacement)
+            String name = event.getCode().getName();
+            if (name != null && name.length() == 1 && Character.isDigit(name.charAt(0))) {
+                int digit = name.charAt(0) - '0';
+                if (digit >= 1 && digit <= 9) {
+                    int destIndex = digit - 1;
+                    if (destIndex < activeDestinations.size() && !getSelectedUnprocessedIndices().isEmpty()) {
+                        handleMoveToDestination(activeDestinations.get(destIndex));
+                        event.consume();
+                    }
+                }
+            }
         }
     }
 
@@ -549,9 +982,20 @@ public class PhotoController {
         alert.setTitle("Error");
         alert.setHeaderText(title);
         alert.setContentText(message);
+        alert.setResizable(true);
         alert.showAndWait();
         if (ex != null) {
-            ex.printStackTrace();
+            log.error("{}: {}", title, message, ex);
+        } else {
+            log.warn("{}: {}", title, message);
         }
+    }
+
+    private void showInfo(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
     }
 }

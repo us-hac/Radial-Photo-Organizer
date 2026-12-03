@@ -4,8 +4,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 
 public class Photo {
-    private final Path path;
-    private final String fileName;
+    private Path path;
+    private String fileName;
     private final long sizeBytes;
     private final Instant modifiedAt;
     private boolean unreadable;
@@ -18,7 +18,9 @@ public class Photo {
     }
 
     public Path getPath() { return path; }
+    public void setPath(Path path) { this.path = path; }
     public String getFileName() { return fileName; }
+    public void setFileName(String fileName) { this.fileName = fileName; }
     public long getSizeBytes() { return sizeBytes; }
     public Instant getModifiedAt() { return modifiedAt; }
 
