@@ -611,6 +611,7 @@ public class PhotoController {
         if (indices.isEmpty()) return;
 
         Path destPath = Path.of(destination.getFolderPath());
+        String destinationDisplayName = destinationDisplayName(destination);
         List<Path> sources = new ArrayList<>();
         for (int idx : indices) {
             Photo p = photos.get(idx);
@@ -630,7 +631,7 @@ public class PhotoController {
         moveProgressLabel.setVisible(true);
         moveProgressLabel.setManaged(true);
 
-        log.info("Starting batch move: {} file(s) to {} with policy {}", total, destPath, policy);
+        log.info("Starting batch move: {} file(s) to {} ({}) with policy {}", total, destinationDisplayName, destPath, policy);
 
         Task<BatchResult> task = new Task<>() {
             @Override
@@ -647,7 +648,7 @@ public class PhotoController {
         task.setOnSucceeded(e -> {
             moveProgressBar.progressProperty().unbind();
             moveProgressLabel.textProperty().unbind();
-            finishMove(task.getValue(), indices, maxIndex, total);
+            finishMove(task.getValue(), indices, maxIndex, total, destinationDisplayName);
         });
         task.setOnFailed(e -> {
             moveProgressBar.progressProperty().unbind();
@@ -660,7 +661,7 @@ public class PhotoController {
             updateMoveControlsState();
             log.error("Batch move task failed unexpectedly", task.getException());
             String details = task.getException() == null ? "Unknown error" : task.getException().getMessage();
-            showErrorToast("Move Failed", "An unexpected error occurred while moving files.\n\n" + details);
+            showErrorToast("Move to " + destinationDisplayName + " failed", "An unexpected error occurred while moving files.\n\n" + details);
         });
 
         Thread t = new Thread(task, "batch-move");
@@ -668,7 +669,7 @@ public class PhotoController {
         t.start();
     }
 
-    private void finishMove(BatchResult batch, List<Integer> selectedIndicesAtStart, int maxIndex, int requestedCount) {
+    private void finishMove(BatchResult batch, List<Integer> selectedIndicesAtStart, int maxIndex, int requestedCount, String destinationDisplayName) {
         moveInProgress = false;
         moveProgressBar.setVisible(false);
         moveProgressBar.setManaged(false);
@@ -739,23 +740,23 @@ public class PhotoController {
         }
         log.info("Batch move finished. {}", summary);
 
+        String destName = destinationDisplayName == null || destinationDisplayName.isBlank() ? "destination" : destinationDisplayName;
         if (moved > 0) {
-            String destName = "destination";
-            for (SortResult r : results) {
-                if (r.isSuccess() && r.getFinalPath() != null && r.getFinalPath().getParent() != null) {
-                    destName = r.getFinalPath().getParent().getFileName().toString();
-                    break;
-                }
-            }
             String movedMsg = moved == 1 ? "Moved to " + destName : moved + " photos moved to " + destName;
             showSuccessToast(movedMsg, Duration.seconds(2));
         }
         if (skipped > 0) {
-            showWarningToast(skipped == 1 ? "1 skipped (already exists)" : skipped + " skipped (already exist)");
+            String skippedMsg = skipped == 1
+                    ? "1 skipped moving to " + destName + " (already exists)"
+                    : skipped + " skipped moving to " + destName + " (already exist)";
+            showWarningToast(skippedMsg);
         }
         if (failed > 0) {
             String failureDetails = summary + "\n\n" + String.join("\n", failures);
-            showErrorToast(failed == 1 ? "1 photo failed to move" : failed + " photos failed to move", failureDetails);
+            String failedMsg = failed == 1
+                    ? "1 photo failed to move to " + destName
+                    : failed + " photos failed to move to " + destName;
+            showErrorToast(failedMsg, failureDetails);
         }
 
         if (onSortingChanged != null) onSortingChanged.run();
@@ -991,6 +992,24 @@ public class PhotoController {
                 }
             }
         }
+    }
+
+    private String destinationDisplayName(Destination destination) {
+        if (destination == null) return "destination";
+        String name = destination.getFolderName();
+        if (name != null && !name.isBlank()) {
+            return name.trim();
+        }
+        try {
+            Path path = Path.of(destination.getFolderPath());
+            Path fileName = path.getFileName();
+            if (fileName != null && !fileName.toString().isBlank()) {
+                return fileName.toString();
+            }
+        } catch (Exception ignored) {
+            // Fall back to generic destination name.
+        }
+        return "destination";
     }
 
     private String formatSize(long bytes) {
