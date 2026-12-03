@@ -1,4 +1,4 @@
-﻿# Radial Photo Organizer
+# Radial Photo Organizer
 
 Desktop photo browser and organizer. Milestone 2 adds the **core sorting engine** with safe file moves, duplicate handling, sorting history, crash-safe recovery, and temporary move controls in the Photo Organizer.
 

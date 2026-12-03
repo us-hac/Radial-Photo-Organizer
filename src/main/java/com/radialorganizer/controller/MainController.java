@@ -1,5 +1,6 @@
 package com.radialorganizer.controller;
 
+import com.radialorganizer.ui.ToastManager;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -17,6 +18,7 @@ import java.util.Map;
 public class MainController {
     private static final Logger log = LoggerFactory.getLogger(MainController.class);
 
+    @FXML private StackPane rootStack;
     @FXML private StackPane contentArea;
     @FXML private Button dashboardNav;
     @FXML private Button photoNav;
@@ -31,6 +33,7 @@ public class MainController {
 
     private DashboardController dashboardController;
     private PhotoController photoController;
+    private ToastManager toastManager;
 
     public MainController(Callback<Class<?>, Object> controllerFactory) {
         this.controllerFactory = controllerFactory;
@@ -38,7 +41,12 @@ public class MainController {
 
     @FXML
     private void initialize() {
+        toastManager = new ToastManager(rootStack);
         showDashboard();
+    }
+
+    public ToastManager getToastManager() {
+        return toastManager;
     }
 
     @FXML
@@ -74,6 +82,7 @@ public class MainController {
                 FXMLLoader loader = loader("/fxml/photo.fxml");
                 Parent view = loader.load();
                 photoController = loader.getController();
+                photoController.setToastManager(toastManager);
                 photoController.setOnSourceFolderChanged(folder -> {
                     if (dashboardController != null) {
                         dashboardController.setCurrentSourceFolder(folder);
@@ -101,6 +110,7 @@ public class MainController {
                 FXMLLoader loader = loader("/fxml/destination.fxml");
                 Parent view = loader.load();
                 DestinationController controller = loader.getController();
+                controller.setToastManager(toastManager);
                 controller.setOnDestinationsChanged(() -> {
                     if (dashboardController != null) {
                         dashboardController.refresh();
@@ -166,10 +176,22 @@ public class MainController {
     }
 
     private void showError(String header, Exception e) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Navigation Error");
-        alert.setHeaderText(header);
-        alert.setContentText("The page could not be loaded. Please try again.");
-        alert.showAndWait();
+        // Navigation errors are non-fatal; show non-blocking toast with Details.
+        if (toastManager != null) {
+            toastManager.showError(header, () -> {
+                Alert alert = new Alert(Alert.AlertType.ERROR);
+                alert.setTitle("Error Details");
+                alert.setHeaderText(header);
+                alert.setContentText("The page could not be loaded. Please try again.\n\n" + (e == null ? "" : e.getMessage()));
+                alert.setResizable(true);
+                alert.showAndWait();
+            });
+        } else {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Navigation Error");
+            alert.setHeaderText(header);
+            alert.setContentText("The page could not be loaded. Please try again.");
+            alert.showAndWait();
+        }
     }
 }

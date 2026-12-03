@@ -9,6 +9,7 @@ import com.radialorganizer.model.Photo;
 import com.radialorganizer.model.SortResult;
 import com.radialorganizer.service.HistoryService;
 import com.radialorganizer.service.SortingService;
+import com.radialorganizer.ui.ToastManager;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
@@ -34,6 +35,7 @@ import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
+import javafx.util.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -86,6 +88,7 @@ public class PhotoController {
     private final FolderManager folderManager;
     private final SortingService sortingService;
     private final HistoryService historyService;
+    private ToastManager toastManager;
 
     private final List<Photo> photos = new ArrayList<>();
     private final List<VBox> cells = new ArrayList<>();
@@ -159,6 +162,10 @@ public class PhotoController {
 
     public void setOnSortingChanged(Runnable onSortingChanged) {
         this.onSortingChanged = onSortingChanged;
+    }
+
+    public void setToastManager(ToastManager toastManager) {
+        this.toastManager = toastManager;
     }
 
     public String getCurrentSourceFolder() {
@@ -292,7 +299,8 @@ public class PhotoController {
             emptyStateLabel.setText("Could not load the selected folder.");
             emptyStateLabel.setVisible(true);
             log.error("Failed to scan folder {}", folder, scanTask.getException());
-            showError("Folder Load Failed", "The selected folder could not be scanned. Please check permissions and try again.", scanTask.getException());
+            String details = scanTask.getException() == null ? "Unknown error" : scanTask.getException().getMessage();
+            showErrorToast("Folder Load Failed", "The selected folder could not be scanned. Please check permissions and try again.\n\n" + details);
         });
         Thread t = new Thread(scanTask, "photo-scan");
         t.setDaemon(true);
@@ -335,8 +343,12 @@ public class PhotoController {
             t.setDaemon(true);
             t.start();
         }
-        showInfo("All photos sorted!",
-                "Session complete. Moved: " + sessionMoved + ", Skipped: " + sessionSkipped + ", Failed: " + sessionFailed + ".");
+        String msg = "All photos sorted! Moved: " + sessionMoved + ", Skipped: " + sessionSkipped + ", Failed: " + sessionFailed + ".";
+        if (toastManager != null) {
+            toastManager.showSuccess(msg, Duration.seconds(6));
+        } else {
+            showInfo("All photos sorted!", msg);
+        }
         if (onSortingChanged != null) onSortingChanged.run();
     }
     private void buildGrid() {
@@ -647,7 +659,8 @@ public class PhotoController {
             moveProgressLabel.setManaged(false);
             updateMoveControlsState();
             log.error("Batch move task failed unexpectedly", task.getException());
-            showError("Move Failed", "An unexpected error occurred while moving files.", task.getException());
+            String details = task.getException() == null ? "Unknown error" : task.getException().getMessage();
+            showErrorToast("Move Failed", "An unexpected error occurred while moving files.\n\n" + details);
         });
 
         Thread t = new Thread(task, "batch-move");
@@ -726,10 +739,23 @@ public class PhotoController {
         }
         log.info("Batch move finished. {}", summary);
 
+        if (moved > 0) {
+            String destName = "destination";
+            for (SortResult r : results) {
+                if (r.isSuccess() && r.getFinalPath() != null && r.getFinalPath().getParent() != null) {
+                    destName = r.getFinalPath().getParent().getFileName().toString();
+                    break;
+                }
+            }
+            String movedMsg = moved == 1 ? "Moved to " + destName : moved + " photos moved to " + destName;
+            showSuccessToast(movedMsg, Duration.seconds(2));
+        }
+        if (skipped > 0) {
+            showWarningToast(skipped == 1 ? "1 skipped (already exists)" : skipped + " skipped (already exist)");
+        }
         if (failed > 0) {
-            showError("Move completed with errors", summary + "\n\n" + String.join("\n", failures), null);
-        } else {
-            showInfo("Move completed", summary);
+            String failureDetails = summary + "\n\n" + String.join("\n", failures);
+            showErrorToast(failed == 1 ? "1 photo failed to move" : failed + " photos failed to move", failureDetails);
         }
 
         if (onSortingChanged != null) onSortingChanged.run();
@@ -978,24 +1004,56 @@ public class PhotoController {
     }
 
     private void showError(String title, String message, Throwable ex) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Error");
-        alert.setHeaderText(title);
-        alert.setContentText(message);
-        alert.setResizable(true);
-        alert.showAndWait();
-        if (ex != null) {
-            log.error("{}: {}", title, message, ex);
+        log.error("{}: {}", title, message, ex);
+        if (toastManager != null) {
+            toastManager.showError(title, () -> showDetailsDialog(title, message));
         } else {
-            log.warn("{}: {}", title, message);
+            showDetailsDialog(title, message);
+        }
+    }
+
+    private void showDetailsDialog(String title, String details) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle("Error Details");
+        alert.setHeaderText(title);
+        alert.setContentText(details);
+        alert.setResizable(true);
+        alert.getDialogPane().setPrefWidth(640);
+        alert.showAndWait();
+    }
+
+    private void showErrorToast(String message, String details) {
+        if (toastManager != null) {
+            toastManager.showError(message, details == null ? null : () -> showDetailsDialog(message, details));
+        } else {
+            showDetailsDialog(message, details);
+        }
+    }
+
+    private void showWarningToast(String message) {
+        if (toastManager != null) {
+            toastManager.showWarning(message);
+        } else {
+            log.warn(message);
+        }
+    }
+
+    private void showSuccessToast(String message, Duration duration) {
+        if (toastManager != null) {
+            toastManager.showSuccess(message, duration);
         }
     }
 
     private void showInfo(String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
+        // Non-blocking: convert informational flow messages to toast.
+        if (toastManager != null) {
+            toastManager.showSuccess(message, Duration.seconds(4));
+        } else {
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle(title);
+            alert.setHeaderText(null);
+            alert.setContentText(message);
+            alert.showAndWait();
+        }
     }
 }

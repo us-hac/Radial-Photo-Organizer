@@ -380,3 +380,59 @@
     -fx-border-color: -panel-border;
     -fx-background-radius: 6;
 }
+
+/* Toast notifications (UI only) */
+.toast {
+    -fx-background-color: #1f2937;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: -panel-border;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 14, 0.2, 0, 4);
+    -fx-min-width: 240;
+}
+
+.toast-success {
+    -fx-border-color: rgba(59,130,246,0.75);
+    -fx-background-color: #18263d;
+}
+
+.toast-warning {
+    -fx-border-color: rgba(245,158,11,0.75);
+    -fx-background-color: #332611;
+}
+
+.toast-error {
+    -fx-border-color: rgba(239,68,68,0.75);
+    -fx-background-color: #351919;
+}
+
+.toast-message {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 13px;
+}
+
+.toast-close {
+    -fx-background-color: transparent;
+    -fx-text-fill: -text-muted;
+    -fx-padding: 2 6 2 6;
+    -fx-border-color: transparent;
+    -fx-cursor: hand;
+    -fx-font-size: 12px;
+}
+
+.toast-close:hover {
+    -fx-text-fill: -text-primary;
+    -fx-background-color: rgba(255,255,255,0.08);
+    -fx-background-radius: 6;
+}
+
+.toast-link {
+    -fx-text-fill: -accent-hover;
+    -fx-border-color: transparent;
+    -fx-padding: 2 4 2 4;
+    -fx-underline: false;
+}
+
+.toast-link:hover {
+    -fx-text-fill: white;
+}

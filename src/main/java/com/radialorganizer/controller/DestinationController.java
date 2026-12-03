@@ -2,6 +2,7 @@ package com.radialorganizer.controller;
 
 import com.radialorganizer.manager.FolderManager;
 import com.radialorganizer.model.Destination;
+import com.radialorganizer.ui.ToastManager;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -27,9 +28,14 @@ public class DestinationController {
     private final FolderManager folderManager;
     private final ObservableList<Destination> destinations = FXCollections.observableArrayList();
     private Runnable onDestinationsChanged;
+    private ToastManager toastManager;
 
     public DestinationController(FolderManager folderManager) {
         this.folderManager = folderManager;
+    }
+
+    public void setToastManager(ToastManager toastManager) {
+        this.toastManager = toastManager;
     }
 
     @FXML
@@ -78,6 +84,7 @@ public class DestinationController {
         }, list -> {
             destinations.setAll(list);
             notifyChanged();
+            showInfo("Destination added", "Added destination: " + name);
         });
     }
 
@@ -104,6 +111,7 @@ public class DestinationController {
         }, list -> {
             destinations.setAll(list);
             notifyChanged();
+            showInfo("Destination renamed", "Renamed destination to: " + newName);
         });
     }
 
@@ -132,6 +140,7 @@ public class DestinationController {
         }, list -> {
             destinations.setAll(list);
             notifyChanged();
+            showInfo("Destination updated", "Updated destination path.");
         });
     }
 
@@ -160,6 +169,7 @@ public class DestinationController {
         }, list -> {
             destinations.setAll(list);
             notifyChanged();
+            showInfo("Destination removed", "Removed destination: " + selected.getFolderName());
         });
     }
 
@@ -194,21 +204,37 @@ public class DestinationController {
     }
 
     private void showInfo(String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
+        if (toastManager != null) {
+            toastManager.showSuccess(message);
+        } else {
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle(title);
+            alert.setHeaderText(null);
+            alert.setContentText(message);
+            alert.showAndWait();
+        }
     }
 
     private void showError(String title, String message, Throwable ex) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Error");
-        alert.setHeaderText(title);
-        alert.setContentText(message);
-        alert.showAndWait();
         if (ex != null && !(ex instanceof IllegalArgumentException)) {
-            ex.printStackTrace();
+            org.slf4j.LoggerFactory.getLogger(DestinationController.class).error("{}: {}", title, message, ex);
+        }
+        if (toastManager != null) {
+            String details = message + (ex != null && ex.getMessage() != null && !ex.getMessage().equals(message) ? "\n\n" + ex.getMessage() : "");
+            toastManager.showError(title, () -> {
+                Alert alert = new Alert(Alert.AlertType.ERROR);
+                alert.setTitle("Error Details");
+                alert.setHeaderText(title);
+                alert.setContentText(details);
+                alert.setResizable(true);
+                alert.showAndWait();
+            });
+        } else {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Error");
+            alert.setHeaderText(title);
+            alert.setContentText(message);
+            alert.showAndWait();
         }
     }
 
