@@ -2,6 +2,7 @@ package com.radialorganizer.manager;
 
 import com.radialorganizer.database.DatabaseRepository;
 import com.radialorganizer.model.Destination;
+import com.radialorganizer.radial.DestinationPositions;
 
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class FolderManager {
@@ -41,7 +43,14 @@ public class FolderManager {
                 throw new IllegalArgumentException("A destination with this folder path already exists.");
             }
         }
-        return repository.addDestination(normalizedName, pathString);
+        Destination added = repository.addDestination(normalizedName, pathString);
+        // Put the new destination in the first free radial slot, if one is available.
+        Integer freeSlot = DestinationPositions.nextFreeSlot(repository.getAllDestinations());
+        if (freeSlot != null) {
+            repository.updateDestinationPosition(added.getId(), freeSlot);
+            added.setPosition(freeSlot);
+        }
+        return added;
     }
 
     public void renameDestination(int id, String newName) throws SQLException {
@@ -62,7 +71,58 @@ public class FolderManager {
 
     public void removeDestination(int id) throws SQLException {
         // Only removes the app record. The real folder on disk is never touched.
+        // Deleting the row also frees its radial-menu slot.
         repository.deleteDestination(id);
+    }
+
+    /**
+     * One-time startup backfill: assigns the first free menu slots to active destinations whose
+     * positions are null, invalid or duplicated. Existing valid positions are never changed.
+     *
+     * <p>Runs only once so that a destination the user later sets to "None" is not silently
+     * re-added on the next launch. The marker is written only after the assignments succeed.</p>
+     *
+     * @return number of destination rows updated
+     */
+    public int backfillMenuPositions() throws SQLException {
+        if (Boolean.parseBoolean(repository
+                .getSetting(DatabaseRepository.SETTING_RADIAL_POSITIONS_BACKFILLED)
+                .orElse("false"))) {
+            return 0;
+        }
+        List<Destination> destinations = repository.getAllDestinations();
+        Map<Integer, Integer> assignments = DestinationPositions.planBackfill(destinations);
+        for (Map.Entry<Integer, Integer> assignment : assignments.entrySet()) {
+            repository.updateDestinationPosition(assignment.getKey(), assignment.getValue());
+        }
+        repository.setSetting(DatabaseRepository.SETTING_RADIAL_POSITIONS_BACKFILLED, "true");
+        return assignments.size();
+    }
+
+    /**
+     * Sets (or clears) a destination's menu position. If another destination owns the requested
+     * slot, that destination is moved to None and returned so the caller can tell the user.
+     */
+    public Optional<Destination> setDestinationPosition(int id, Integer position) throws SQLException {
+        if (position != null && !DestinationPositions.isValidSlot(position)) {
+            throw new IllegalArgumentException("Menu position must be None, Top, Right, Bottom or Left.");
+        }
+        List<Destination> destinations = repository.getAllDestinations();
+        Destination target = destinations.stream()
+                .filter(destination -> destination.getId() == id)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Destination not found."));
+
+        Destination displaced = null;
+        if (position != null) {
+            displaced = DestinationPositions.findPositionConflict(destinations, id, position).orElse(null);
+            if (displaced != null) {
+                repository.updateDestinationPosition(displaced.getId(), null);
+            }
+        }
+        repository.updateDestinationPosition(target.getId(), position);
+        target.setPosition(position);
+        return Optional.ofNullable(displaced);
     }
 
     private String validateName(String folderName) {

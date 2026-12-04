@@ -21,6 +21,8 @@ import java.util.Optional;
 public class DatabaseRepository {
     public static final String SETTING_LAST_SOURCE_FOLDER = "last_source_folder";
     public static final String SETTING_DUPLICATE_POLICY = "duplicate_policy";
+    public static final String SETTING_RADIAL_CONFIRM_ON_KEY = "radial_confirm_on_key";
+    public static final String SETTING_RADIAL_POSITIONS_BACKFILLED = "radial_positions_backfilled";
 
     private final DatabaseConnection databaseConnection;
 
@@ -93,6 +95,20 @@ public class DatabaseRepository {
         try (Connection conn = databaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, folderPath);
+            ps.setInt(2, id);
+            ps.executeUpdate();
+        }
+    }
+
+    public void updateDestinationPosition(int id, Integer position) throws SQLException {
+        String sql = "UPDATE destinations SET position = ? WHERE id = ?";
+        try (Connection conn = databaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (position == null) {
+                ps.setNull(1, java.sql.Types.INTEGER);
+            } else {
+                ps.setInt(1, position);
+            }
             ps.setInt(2, id);
             ps.executeUpdate();
         }
@@ -281,11 +297,28 @@ public class DatabaseRepository {
         String folderName = rs.getString("folder_name");
         String folderPath = rs.getString("folder_path");
         String shortcut = rs.getString("shortcut");
-        int positionValue = rs.getInt("position");
-        Integer position = rs.wasNull() ? null : positionValue;
+        Integer position = readPosition(rs.getObject("position"));
         String color = rs.getString("color");
         boolean isActive = rs.getInt("is_active") == 1;
         return new Destination(id, folderName, folderPath, shortcut, position, color, isActive);
+    }
+
+    /**
+     * The position column is INTEGER, but older/hand-created databases may store numeric text.
+     * Reads either representation and treats anything else as null ("not in the menu").
+     */
+    private Integer readPosition(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return Integer.parseInt(value.toString().trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private SortingRecord mapHistory(ResultSet rs) throws SQLException {

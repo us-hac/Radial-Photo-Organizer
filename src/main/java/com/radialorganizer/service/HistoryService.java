@@ -46,4 +46,13 @@ public class HistoryService {
     public void setDuplicatePolicy(DuplicatePolicy policy) throws SQLException {
         repository.setDuplicatePolicy(policy);
     }
+
+    public boolean getRadialConfirmOnKey() throws SQLException {
+        return Boolean.parseBoolean(repository.getSetting(DatabaseRepository.SETTING_RADIAL_CONFIRM_ON_KEY)
+                .orElse("false"));
+    }
+
+    public void setRadialConfirmOnKey(boolean confirmOnKey) throws SQLException {
+        repository.setSetting(DatabaseRepository.SETTING_RADIAL_CONFIRM_ON_KEY, Boolean.toString(confirmOnKey));
+    }
 }

@@ -66,6 +66,27 @@ public class Main extends Application {
         sortingService = new SortingService(repository);
         historyService = new HistoryService(repository);
         sortingService.recoverInterruptedOnStartup();
+
+        // Keep DB work off the JavaFX thread. Waiting during startup makes the backfill
+        // deterministic before the first radial menu is opened.
+        Thread backfill = new Thread(() -> {
+            try {
+                int updated = folderManager.backfillMenuPositions();
+                if (updated > 0) {
+                    log.info("Backfilled {} destination radial-menu position(s)", updated);
+                }
+            } catch (Exception e) {
+                log.error("Failed to backfill destination radial-menu positions", e);
+            }
+        }, "radial-position-backfill");
+        backfill.setDaemon(true);
+        backfill.start();
+        try {
+            backfill.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("Interrupted while waiting for destination position backfill", e);
+        }
     }
 
     private Object createController(Class<?> type) {
