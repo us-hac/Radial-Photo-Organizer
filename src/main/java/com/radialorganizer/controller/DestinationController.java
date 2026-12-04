@@ -2,7 +2,10 @@ package com.radialorganizer.controller;
 
 import com.radialorganizer.manager.FolderManager;
 import com.radialorganizer.model.Destination;
+import com.radialorganizer.radial.DestinationPositions;
+import com.radialorganizer.radial.RadialSlotBuilder;
 import com.radialorganizer.ui.ToastManager;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -10,6 +13,8 @@ import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextInputDialog;
@@ -18,11 +23,16 @@ import javafx.stage.Window;
 
 import java.io.File;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 public class DestinationController {
+    private static final List<String> MENU_POSITIONS =
+            List.of("None", "Top", "Right", "Bottom", "Left");
+
     @FXML private TableView<Destination> destinationTable;
     @FXML private TableColumn<Destination, String> nameColumn;
+    @FXML private TableColumn<Destination, Integer> menuPositionColumn;
     @FXML private TableColumn<Destination, String> pathColumn;
 
     private final FolderManager folderManager;
@@ -41,6 +51,9 @@ public class DestinationController {
     @FXML
     private void initialize() {
         nameColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getFolderName()));
+        menuPositionColumn.setCellValueFactory(data ->
+                new SimpleObjectProperty<>(normalizePosition(data.getValue().getPosition())));
+        menuPositionColumn.setCellFactory(column -> new MenuPositionCell());
         pathColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getFolderPath()));
         destinationTable.setItems(destinations);
         destinationTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -173,6 +186,71 @@ public class DestinationController {
         });
     }
 
+    private void applyPosition(Destination destination, Integer position) {
+        runTask("Updating menu position", () -> {
+            Optional<Destination> displaced = folderManager.setDestinationPosition(destination.getId(), position);
+            return new PositionUpdate(folderManager.getAllDestinations(), displaced.orElse(null));
+        }, result -> {
+            destinations.setAll(result.destinations());
+            notifyChanged();
+            if (result.displaced() != null) {
+                showInfo("Menu position updated",
+                        "Menu position updated. \"" + RadialSlotBuilder.displayName(result.displaced())
+                                + "\" is now None.");
+            }
+        });
+    }
+
+    private static Integer normalizePosition(Integer position) {
+        return DestinationPositions.isValidSlot(position) ? position : null;
+    }
+
+    private static String labelFor(Integer position) {
+        Integer normalized = normalizePosition(position);
+        return MENU_POSITIONS.get(normalized == null ? 0 : normalized + 1);
+    }
+
+    private final class MenuPositionCell extends TableCell<Destination, Integer> {
+        private final ComboBox<String> combo = new ComboBox<>();
+        private boolean updating;
+
+        private MenuPositionCell() {
+            combo.getItems().setAll(MENU_POSITIONS);
+            combo.setMaxWidth(Double.MAX_VALUE);
+            combo.valueProperty().addListener((observable, oldValue, newValue) -> {
+                if (updating || newValue == null) {
+                    return;
+                }
+                Destination destination = getTableRow() == null ? null : getTableRow().getItem();
+                if (destination == null) {
+                    return;
+                }
+                int index = MENU_POSITIONS.indexOf(newValue);
+                Integer position = index <= 0 ? null : index - 1;
+                if (Objects.equals(destination.getPosition(), position)) {
+                    return;
+                }
+                applyPosition(destination, position);
+            });
+        }
+
+        @Override
+        protected void updateItem(Integer item, boolean empty) {
+            super.updateItem(item, empty);
+            if (empty || getTableRow() == null || getTableRow().getItem() == null) {
+                setGraphic(null);
+                return;
+            }
+            updating = true;
+            combo.setValue(labelFor(item));
+            updating = false;
+            setGraphic(combo);
+        }
+    }
+
+    private record PositionUpdate(List<Destination> destinations, Destination displaced) {
+    }
+
     private <T> void runTask(String action, ThrowingSupplier<T> work, java.util.function.Consumer<T> onSuccess) {
         Task<T> task = new Task<>() {
             @Override
@@ -182,6 +260,8 @@ public class DestinationController {
         };
         task.setOnSucceeded(e -> onSuccess.accept(task.getValue()));
         task.setOnFailed(e -> {
+            // The combo may have moved optimistically; restore it from the unchanged row data.
+            destinationTable.refresh();
             Throwable ex = task.getException();
             String message = ex instanceof IllegalArgumentException
                     ? ex.getMessage()

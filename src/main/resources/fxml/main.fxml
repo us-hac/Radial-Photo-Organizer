@@ -16,7 +16,7 @@
                     <Insets top="24" right="14" bottom="24" left="14"/>
                 </padding>
                 <Label text="Radial Photo Organizer" styleClass="sidebar-title" wrapText="true"/>
-                <Label text="Milestone 1" styleClass="sidebar-subtitle"/>
+                <Label text="Milestone 3" styleClass="sidebar-subtitle"/>
                 <VBox spacing="4" styleClass="nav-list">
                     <padding>
                         <Insets top="18"/>

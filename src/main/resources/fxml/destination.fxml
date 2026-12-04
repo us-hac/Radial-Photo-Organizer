@@ -17,6 +17,7 @@
     <Label text="Destination Folders" styleClass="page-title"/>
     <Label text="Manage folders where photos can be organized later. Removing a destination only removes it from the app."
            styleClass="page-subtitle" wrapText="true"/>
+    <Label text="The radial menu shows up to 4 destinations." styleClass="page-subtitle" wrapText="true"/>
 
     <HBox spacing="10">
         <Button text="Add Folder" onAction="#handleAdd" styleClass="primary-button"/>
@@ -28,6 +29,7 @@
     <TableView fx:id="destinationTable" VBox.vgrow="ALWAYS" styleClass="data-table">
         <columns>
             <TableColumn fx:id="nameColumn" text="Name" prefWidth="260"/>
+            <TableColumn fx:id="menuPositionColumn" text="Menu position" prefWidth="180"/>
             <TableColumn fx:id="pathColumn" text="Path" prefWidth="620"/>
         </columns>
         <placeholder>

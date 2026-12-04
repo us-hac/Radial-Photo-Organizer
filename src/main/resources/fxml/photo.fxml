@@ -10,7 +10,6 @@
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
@@ -31,16 +30,10 @@
                 <Label fx:id="sortProgressLabel" text="" styleClass="toolbar-folder"/>
                 <Region HBox.hgrow="ALWAYS"/>
                 <Label text="Duplicate policy:" styleClass="toolbar-folder"/>
-                <!-- Temporary move control policy selector; radial menu replaces move buttons in Milestone 3 -->
                 <ComboBox fx:id="duplicatePolicyCombo" prefWidth="120"/>
+                <CheckBox fx:id="confirmOnKeyCheck" text="Confirm on key press" styleClass="toolbar-folder"/>
                 <CheckBox fx:id="hideProcessedCheck" text="Hide processed" styleClass="toolbar-folder"/>
                 <Label fx:id="folderLabel" text="" styleClass="toolbar-folder" wrapText="true"/>
-            </HBox>
-            <!-- Temporary move controls: replaced by radial menu in Milestone 3. Keys 1-9 map to first 9 destinations. -->
-            <HBox spacing="10" alignment="CENTER_LEFT" styleClass="toolbar">
-                <padding><Insets top="0" right="16" bottom="10" left="16"/></padding>
-                <Label text="Move to (temporary):" styleClass="toolbar-folder"/>
-                <FlowPane fx:id="moveButtonsPane" hgap="8" vgap="8" HBox.hgrow="ALWAYS"/>
             </HBox>
             <HBox spacing="10" alignment="CENTER_LEFT" styleClass="toolbar">
                 <padding><Insets top="0" right="16" bottom="12" left="16"/></padding>

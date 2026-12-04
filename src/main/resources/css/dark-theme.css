@@ -333,17 +333,69 @@
     -fx-padding: 2 6 2 6;
 }
 
-.move-dest-button {
-    -fx-background-color: #253047;
-    -fx-text-fill: -text-primary;
-    -fx-border-color: #3a465d;
-    -fx-border-radius: 8;
-    -fx-background-radius: 8;
-    -fx-padding: 6 10 6 10;
+/* Radial menu (Milestone 3) */
+.radial-menu {
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 24, 0.18, 0, 8);
 }
 
-.move-dest-button:hover {
-    -fx-background-color: #344158;
+.radial-segment {
+    -fx-fill: rgba(28, 34, 48, 0.88);
+    -fx-stroke: #313b50;
+    -fx-stroke-width: 1;
+}
+
+.radial-segment-empty {
+    -fx-fill: rgba(20, 24, 33, 0.62);
+    -fx-stroke: #252d3c;
+}
+
+.radial-segment-highlight {
+    -fx-fill: -accent;
+    -fx-stroke: -accent-hover;
+    -fx-stroke-width: 1.4;
+}
+
+.radial-segment-name {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.radial-segment-name-empty {
+    -fx-text-fill: -text-muted;
+    -fx-opacity: 0.6;
+    -fx-font-weight: normal;
+}
+
+.radial-segment-name-highlighted {
+    -fx-text-fill: white;
+}
+
+.radial-shortcut-badge {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 10px;
+    -fx-background-color: rgba(17, 24, 39, 0.75);
+    -fx-background-radius: 4;
+    -fx-border-color: rgba(49, 59, 80, 0.9);
+    -fx-border-radius: 4;
+    -fx-padding: 1 4 1 4;
+}
+
+.radial-center-count {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 11px;
+}
+
+.radial-center-name {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-alignment: center;
+}
+
+.radial-center-hint {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 10px;
 }
 
 .combo-box {

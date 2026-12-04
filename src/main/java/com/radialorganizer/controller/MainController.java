@@ -1,11 +1,13 @@
 package com.radialorganizer.controller;
 
 import com.radialorganizer.ui.ToastManager;
+import javafx.event.Event;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.layout.StackPane;
 import javafx.util.Callback;
 import org.slf4j.Logger;
@@ -42,6 +44,8 @@ public class MainController {
     @FXML
     private void initialize() {
         toastManager = new ToastManager(rootStack);
+        // The app draws its own radial menu instead of the native JavaFX/Windows context menu.
+        rootStack.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, Event::consume);
         showDashboard();
     }
 
@@ -82,6 +86,7 @@ public class MainController {
                 FXMLLoader loader = loader("/fxml/photo.fxml");
                 Parent view = loader.load();
                 photoController = loader.getController();
+                photoController.setOverlay(rootStack);
                 photoController.setToastManager(toastManager);
                 photoController.setOnSourceFolderChanged(folder -> {
                     if (dashboardController != null) {

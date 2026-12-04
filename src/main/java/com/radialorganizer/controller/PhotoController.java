@@ -9,18 +9,25 @@ import com.radialorganizer.model.Photo;
 import com.radialorganizer.model.SortResult;
 import com.radialorganizer.service.HistoryService;
 import com.radialorganizer.service.SortingService;
+import com.radialorganizer.radial.RadialMenuConfig;
+import com.radialorganizer.radial.RadialMenuController;
+import com.radialorganizer.radial.RadialSlot;
+import com.radialorganizer.radial.RadialSlotBuilder;
 import com.radialorganizer.ui.ToastManager;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -28,8 +35,6 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
@@ -53,6 +58,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -76,9 +82,9 @@ public class PhotoController {
     @FXML private Label previewDimensionsLabel;
     @FXML private Label previewModifiedLabel;
 
-    // Milestone 2 temporary move controls (replace with radial menu in Milestone 3)
-    @FXML private FlowPane moveButtonsPane;
+    // Temporary M2 move buttons are gone; the radial menu replaces them.
     @FXML private ComboBox<DuplicatePolicy> duplicatePolicyCombo;
+    @FXML private CheckBox confirmOnKeyCheck;
     @FXML private CheckBox hideProcessedCheck;
     @FXML private ProgressBar moveProgressBar;
     @FXML private Label moveProgressLabel;
@@ -88,7 +94,9 @@ public class PhotoController {
     private final FolderManager folderManager;
     private final SortingService sortingService;
     private final HistoryService historyService;
+    private final RadialMenuController radialMenuController = new RadialMenuController();
     private ToastManager toastManager;
+    private StackPane overlay;
 
     private final List<Photo> photos = new ArrayList<>();
     private final List<VBox> cells = new ArrayList<>();
@@ -103,6 +111,10 @@ public class PhotoController {
     private List<Destination> activeDestinations = new ArrayList<>();
     private long currentSessionId = -1;
     private boolean moveInProgress = false;
+    private boolean loadingConfirmOnKey = false;
+    private double lastMouseSceneX;
+    private double lastMouseSceneY;
+    private boolean hasMousePosition = false;
     private int sessionMoved = 0;
     private int sessionSkipped = 0;
     private int sessionFailed = 0;
@@ -131,6 +143,14 @@ public class PhotoController {
         });
         loadDuplicatePolicy();
 
+        confirmOnKeyCheck.setSelected(false);
+        confirmOnKeyCheck.selectedProperty().addListener((obs, oldValue, newValue) -> {
+            if (!loadingConfirmOnKey) {
+                saveConfirmOnKey(newValue);
+            }
+        });
+        loadConfirmOnKey();
+
         hideProcessedCheck.setSelected(true);
         hideProcessedCheck.selectedProperty().addListener((obs, o, n) -> applyProcessedVisibility());
 
@@ -148,9 +168,30 @@ public class PhotoController {
         });
 
         rootPane.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
+        rootPane.addEventFilter(MouseEvent.MOUSE_MOVED, this::trackPointer);
+        rootPane.addEventFilter(MouseEvent.MOUSE_DRAGGED, this::trackPointer);
         rootPane.setFocusTraversable(true);
         rootPane.sceneProperty().addListener((obs, oldScene, newScene) -> {
             if (newScene != null) Platform.runLater(rootPane::requestFocus);
+        });
+        // Navigating to another sidebar page removes this page from the scene.
+        rootPane.parentProperty().addListener((obs, oldParent, newParent) -> {
+            if (newParent == null) {
+                radialMenuController.cancel();
+            }
+        });
+
+        gridScrollPane.setOnMouseClicked(event -> {
+            if (event.getButton() == MouseButton.SECONDARY) {
+                openRadialMenu(event.getSceneX(), event.getSceneY());
+                event.consume();
+            }
+        });
+        previewContainer.setOnMouseClicked(event -> {
+            if (event.getButton() == MouseButton.SECONDARY) {
+                openRadialMenu(event.getSceneX(), event.getSceneY());
+                event.consume();
+            }
         });
 
         refreshDestinations();
@@ -168,6 +209,12 @@ public class PhotoController {
         this.toastManager = toastManager;
     }
 
+    /** The main window's overlay StackPane, shared with toasts. */
+    public void setOverlay(StackPane overlay) {
+        this.overlay = overlay;
+        radialMenuController.setOverlay(overlay);
+    }
+
     public String getCurrentSourceFolder() {
         return currentSourceFolder;
     }
@@ -181,30 +228,11 @@ public class PhotoController {
                         .collect(Collectors.toList());
             }
         };
-        task.setOnSucceeded(e -> {
-            activeDestinations = task.getValue();
-            rebuildMoveButtons();
-        });
-        task.setOnFailed(e -> log.error("Failed to load destinations for move buttons", task.getException()));
-        Thread t = new Thread(task, "load-destinations-for-move");
+        task.setOnSucceeded(e -> activeDestinations = task.getValue());
+        task.setOnFailed(e -> log.error("Failed to load destinations for the radial menu", task.getException()));
+        Thread t = new Thread(task, "load-destinations-for-radial-menu");
         t.setDaemon(true);
         t.start();
-    }
-
-    private void rebuildMoveButtons() {
-        moveButtonsPane.getChildren().clear();
-        for (int i = 0; i < activeDestinations.size(); i++) {
-            Destination dest = activeDestinations.get(i);
-            int index = i;
-            String label = (i < 9 ? (i + 1) + ": " : "") + dest.getFolderName();
-            Button btn = new Button(label);
-            btn.getStyleClass().add("move-dest-button");
-            btn.setDisable(moveInProgress || getSelectedUnprocessedIndices().isEmpty());
-            btn.setOnAction(e -> handleMoveToDestination(dest));
-            btn.setMnemonicParsing(false);
-            moveButtonsPane.getChildren().add(btn);
-        }
-        updateMoveControlsState();
     }
 
     private void loadDuplicatePolicy() {
@@ -231,6 +259,38 @@ public class PhotoController {
         };
         task.setOnFailed(e -> log.warn("Could not save duplicate policy", task.getException()));
         Thread t = new Thread(task, "save-duplicate-policy");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void loadConfirmOnKey() {
+        Task<Boolean> task = new Task<>() {
+            @Override
+            protected Boolean call() throws Exception {
+                return historyService.getRadialConfirmOnKey();
+            }
+        };
+        task.setOnSucceeded(e -> {
+            loadingConfirmOnKey = true;
+            confirmOnKeyCheck.setSelected(Boolean.TRUE.equals(task.getValue()));
+            loadingConfirmOnKey = false;
+        });
+        task.setOnFailed(e -> log.warn("Could not load radial confirm-on-key setting", task.getException()));
+        Thread t = new Thread(task, "load-confirm-on-key");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void saveConfirmOnKey(boolean confirmOnKey) {
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                historyService.setRadialConfirmOnKey(confirmOnKey);
+                return null;
+            }
+        };
+        task.setOnFailed(e -> log.warn("Could not save radial confirm-on-key setting", task.getException()));
+        Thread t = new Thread(task, "save-confirm-on-key");
         t.setDaemon(true);
         t.start();
     }
@@ -396,7 +456,13 @@ public class PhotoController {
         cell.setAlignment(Pos.TOP_CENTER);
         cell.getStyleClass().add("thumb-cell");
         cell.setPrefWidth(THUMBNAIL_SIZE + 16);
-        cell.setOnMouseClicked(event -> handleCellClick(event, index));
+        cell.setOnMouseClicked(event -> {
+            if (event.getButton() == MouseButton.SECONDARY) {
+                handleThumbnailRightClick(event, index);
+            } else {
+                handleCellClick(event, index);
+            }
+        });
 
         loadThumbnail(photo, imageView, errorIndicator);
         return cell;
@@ -438,6 +504,16 @@ public class PhotoController {
         } else {
             selectSingle(index);
         }
+        event.consume();
+    }
+
+    private void handleThumbnailRightClick(MouseEvent event, int index) {
+        // Right-clicking an unselected, unprocessed thumbnail selects only that thumbnail.
+        // Right-clicking an already selected thumbnail keeps the whole multi-selection.
+        if (!isProcessed(index) && !selectedIndices.contains(index)) {
+            selectSingle(index);
+        }
+        openRadialMenu(event.getSceneX(), event.getSceneY());
         event.consume();
     }
 
@@ -578,11 +654,10 @@ public class PhotoController {
     }
 
     private void updateMoveControlsState() {
-        boolean hasSelection = !getSelectedUnprocessedIndices().isEmpty();
-        for (var node : moveButtonsPane.getChildren()) {
-            node.setDisable(moveInProgress || !hasSelection);
-        }
         duplicatePolicyCombo.setDisable(moveInProgress);
+        if (confirmOnKeyCheck != null) {
+            confirmOnKeyCheck.setDisable(moveInProgress);
+        }
     }
     private void updateSelectionStatus() {
         int count = selectedIndices.size();
@@ -605,13 +680,13 @@ public class PhotoController {
         }
     }
 
-    private void handleMoveToDestination(Destination destination) {
+    private void moveSelectionTo(Destination destination) {
         if (moveInProgress || destination == null) return;
         List<Integer> indices = getSelectedUnprocessedIndices();
         if (indices.isEmpty()) return;
 
         Path destPath = Path.of(destination.getFolderPath());
-        String destinationDisplayName = destinationDisplayName(destination);
+        String destinationDisplayName = RadialSlotBuilder.displayName(destination);
         List<Path> sources = new ArrayList<>();
         for (int idx : indices) {
             Photo p = photos.get(idx);
@@ -969,6 +1044,18 @@ public class PhotoController {
     }
 
     private void handleKeyPressed(KeyEvent event) {
+        if (radialMenuController.isOpen()) {
+            // The menu's scene-level filter normally gets these first; this is a safety net.
+            return;
+        }
+        if (RadialMenuConfig.ACTIVATION_KEY.equals(event.getCode().name())) {
+            if (!isTextEntryFocused()) {
+                double[] point = activationPoint();
+                openRadialMenu(point[0], point[1]);
+                event.consume();
+            }
+            return;
+        }
         if (event.getCode() == KeyCode.LEFT) {
             handlePrevious();
             event.consume();
@@ -978,38 +1065,70 @@ public class PhotoController {
         } else if (event.getCode() == KeyCode.A && event.isControlDown()) {
             selectAll();
             event.consume();
-        } else if (!moveInProgress && event.getCode().isDigitKey()) {
-            // Keys 1-9 mapped to first nine destinations (temporary control for Milestone 3 replacement)
-            String name = event.getCode().getName();
-            if (name != null && name.length() == 1 && Character.isDigit(name.charAt(0))) {
-                int digit = name.charAt(0) - '0';
-                if (digit >= 1 && digit <= 9) {
-                    int destIndex = digit - 1;
-                    if (destIndex < activeDestinations.size() && !getSelectedUnprocessedIndices().isEmpty()) {
-                        handleMoveToDestination(activeDestinations.get(destIndex));
-                        event.consume();
-                    }
-                }
-            }
         }
     }
 
-    private String destinationDisplayName(Destination destination) {
-        if (destination == null) return "destination";
-        String name = destination.getFolderName();
-        if (name != null && !name.isBlank()) {
-            return name.trim();
+    private boolean isTextEntryFocused() {
+        Scene scene = rootPane.getScene();
+        if (scene == null) return false;
+        Node focusOwner = scene.getFocusOwner();
+        return focusOwner instanceof TextInputControl || focusOwner instanceof ComboBoxBase;
+    }
+
+    private void trackPointer(MouseEvent event) {
+        lastMouseSceneX = event.getSceneX();
+        lastMouseSceneY = event.getSceneY();
+        hasMousePosition = true;
+    }
+
+    private double[] activationPoint() {
+        if (hasMousePosition) {
+            return new double[]{lastMouseSceneX, lastMouseSceneY};
         }
-        try {
-            Path path = Path.of(destination.getFolderPath());
-            Path fileName = path.getFileName();
-            if (fileName != null && !fileName.toString().isBlank()) {
-                return fileName.toString();
-            }
-        } catch (Exception ignored) {
-            // Fall back to generic destination name.
+        var center = rootPane.localToScene(rootPane.getWidth() / 2, rootPane.getHeight() / 2);
+        return new double[]{center.getX(), center.getY()};
+    }
+
+    private void openRadialMenu(double sceneX, double sceneY) {
+        if (radialMenuController.isOpen()) return;
+        if (overlay == null) {
+            log.warn("Cannot open radial menu: overlay has not been provided");
+            showWarningToast("The radial menu is not available yet.");
+            return;
         }
-        return "destination";
+        if (moveInProgress) {
+            showWarningToast("A move is already in progress.");
+            return;
+        }
+        if (selectedIndices.isEmpty()) {
+            showWarningToast("Select a photo first");
+            return;
+        }
+        List<Integer> selected = getSelectedUnprocessedIndices();
+        if (selected.isEmpty()) {
+            showWarningToast("The selected photos are already processed.");
+            return;
+        }
+
+        List<RadialSlot> slots = RadialSlotBuilder.build(activeDestinations);
+        boolean confirmOnKey = confirmOnKeyCheck != null && confirmOnKeyCheck.isSelected();
+        radialMenuController.open(sceneX, sceneY, slots, selected.size(), confirmOnKey,
+                this::handleRadialDestination, () -> {
+                    // Nothing else to do; focus restoration is handled by the menu controller.
+                });
+    }
+
+    private void handleRadialDestination(RadialSlot slot) {
+        Destination destination = activeDestinations.stream()
+                .filter(Destination::isActive)
+                .filter(candidate -> Objects.equals(candidate.getPosition(), slot.position()))
+                .min(Comparator.comparingInt(Destination::getId))
+                .orElse(null);
+        if (destination == null) {
+            showWarningToast("That destination is no longer available.");
+            return;
+        }
+        moveSelectionTo(destination);
     }
 
     private String formatSize(long bytes) {
