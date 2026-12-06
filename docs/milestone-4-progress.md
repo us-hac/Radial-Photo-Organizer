@@ -156,8 +156,15 @@ not completed spikes.
   `spike-testdata`, no `radial-spike-single.lock`, no verb fallback log.
 - `Ctrl+Alt+F9` and `Ctrl+Alt+F10` are currently free; no spike process is still running.
 
-## Approvals still needed
+## Approvals
 
-1. Confirm the four hook result files contain only test data, then allow committing them:
-   `results/hookkeys.jsonl`, `results/hookkeys2.jsonl`, `results/hotkey.jsonl`, `results/mouse.jsonl`.
-2. Approve running `spikes/tools/unregister-verb.ps1` to remove the HKCU verb.
+1. **Done** — the four hook result files were inspected (test events only; no captured keystrokes
+   or mouse activity), approved, and committed.
+2. Pending — run `spikes/tools/unregister-verb.ps1` to remove the HKCU verb.
+
+## Commit log (this session)
+
+| Commit | Contents |
+|--------|----------|
+| `9293bb3` | WIP: Milestone 4A spikes (unverified) |
+| (next) | Approved hook result files |
