@@ -170,7 +170,7 @@ silently dropping it.
 
 | Change | Location | Status |
 |--------|----------|--------|
-| Explorer context-menu verb `RadialSpike` | `HKCU\Software\Classes\*\shell\RadialSpike` and `HKCU\Software\Classes\Directory\shell\RadialSpike` | **Still present**; clean with `spikes/tools/unregister-verb.ps1` after approval |
+| Explorer context-menu verb `RadialSpike` | `HKCU\Software\Classes\*\shell\RadialSpike` and `HKCU\Software\Classes\Directory\shell\RadialSpike` | **Removed** with `spikes/tools/unregister-verb.ps1`; both keys verified gone |
 | Send To shortcut | `%APPDATA%\Microsoft\Windows\SendTo\Radial Photo Organizer (spike).lnk` | Not present |
 | Single-instance lock | `%TEMP%\radial-spike-single.lock` | Removed |
 | Verb fallback log | `%TEMP%\radial-spike-verb-fallback.log` | Not present |

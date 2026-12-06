@@ -150,7 +150,8 @@ not completed spikes.
 ## Read-only / cleanup status (as of this audit)
 
 - `C:\dev\spike-testdata` was only read; nothing moved or deleted.
-- HKCU verb `RadialSpike` is **still registered** for `*` and `Directory`. Cleanup is pending approval.
+- HKCU verb `RadialSpike` was removed from both `*` and `Directory` with
+  `spikes/tools/unregister-verb.ps1`; verification reports both keys gone.
 - Send To has **no** spike shortcut.
 - No scheduled tasks, no `HKCU\...\Run` spike entries, no leftover Explorer windows on
   `spike-testdata`, no `radial-spike-single.lock`, no verb fallback log.
@@ -160,11 +161,12 @@ not completed spikes.
 
 1. **Done** — the four hook result files were inspected (test events only; no captured keystrokes
    or mouse activity), approved, and committed.
-2. Pending — run `spikes/tools/unregister-verb.ps1` to remove the HKCU verb.
+2. **Done** — `spikes/tools/unregister-verb.ps1` ran and both HKCU verb keys are gone (verified).
 
 ## Commit log (this session)
 
 | Commit | Contents |
 |--------|----------|
 | `9293bb3` | WIP: Milestone 4A spikes (unverified) |
-| (next) | Approved hook result files |
+| `4d2dbb0` | Approved hook result files |
+| (next) | HKCU verb cleanup + progress update |
