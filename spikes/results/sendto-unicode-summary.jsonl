@@ -1,0 +1,1 @@
+﻿{"test":"launcher-unicode-argv","via":"java ProcessBuilder (Unicode CreateProcessW), receiver stdout UTF-8","files":2,"unicodePath":true,"spacesPath":true,"pass":true}

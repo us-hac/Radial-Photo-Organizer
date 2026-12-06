@@ -1,0 +1,1 @@
+﻿{"test":"sendto-launcher-delivery","method":"VerbLauncher.exe launched with 10 argv paths, receiver stdout UTF-8","launches":2,"filesPerLaunch":10,"connections":2,"counts":[10,10],"unicodePath":true,"spacesPath":true,"pass":true}

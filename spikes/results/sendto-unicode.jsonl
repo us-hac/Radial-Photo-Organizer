@@ -1,0 +1,2 @@
+{"pipe":"listening","name":"radial-spike-verb"}
+{"verb":"received","count":2,"existing":2,"fromProcessStartMs":115.17,"fromMainMs":15.3,"argv":["C:\\dev\\spike-testdata\\unicode\\café crème\\unicode-01.png","C:\\dev\\spike-testdata\\spaces\\my holiday photos\\beach 01.png"]}
