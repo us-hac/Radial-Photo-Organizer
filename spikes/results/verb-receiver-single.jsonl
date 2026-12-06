@@ -1,0 +1,4 @@
+{"pipe":"listening","name":"radial-spike-verb"}
+{"verb":"received","count":1,"fromProcessStartMs":-6.213559679908826E13,"fromMainMs":-6.213559679998109E13,"argv":["C:\\dev\\spike-testdata\\ten\\ten-01.png"]}
+{"verb":"received","count":1,"fromProcessStartMs":-6.213559679931063E13,"fromMainMs":-6.213559679998951E13,"argv":["C:\\dev\\spike-testdata\\spaces\\my holiday photos\\beach 01.png"]}
+{"verb":"received","count":1,"fromProcessStartMs":-6.213559679929712E13,"fromMainMs":-6.213559679998875E13,"argv":["C:\\dev\\spike-testdata\\unicode\\café crème\\unicode-01.png"]}

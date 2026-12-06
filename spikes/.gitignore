@@ -1,0 +1,11 @@
+target/
+results/*.log
+results/*.tmp
+
+# Native build outputs. Rebuild with tools/build-verblauncher.ps1.
+native/*.exe
+native/*.dll
+native/*.pdb
+
+# Java build leftovers outside target/.
+*.class
