@@ -193,6 +193,21 @@ privacy, clipboard locks, elevated-app limits). There is no clipboard code and n
 - **Final decision doc** now includes the A/B/C recommendation with fallbacks, pinned dependency
   versions, hook security notes, user-facing limitations, the untested list, and the 4B plan.
 
+## Session 4 — consolidated manual test sheet
+
+- Added `milestone-4-manual-tests.md` with the hands-on checks in design order: tabs, real-key
+  hotkey/focus, Send To, placement at other scales and monitors.
+- Added two **manual instrumentation** classes (not new research spikes, no synthetic input):
+  - `spikes.shell.TabManual` — waits, then reads the foreground Explorer window's resolved
+    `activeTab`, candidate count, selection count and first/last path; appends JSON to
+    `spikes/results/manual-tabs.jsonl`.
+  - `spikes.hotkey.ManualOverlay` — waits for a real `Ctrl+Alt+F9`, opens the real menu, records
+    focus/selection outcome per trial; appends JSON to `spikes/results/manual-overlay.jsonl`.
+- No manual test has been run. The tab and real-key results are still **unverified**; the sheet
+  defines what to fill in.
+- Send To and placement reuse the existing receiver/`DisplayProbe`, with `Tee-Object` into
+  `spikes/results/manual-*.jsonl`.
+
 ## Read-only / cleanup status (as of this audit)
 
 - `C:\dev\spike-testdata` was only read; nothing moved or deleted.
@@ -218,4 +233,7 @@ privacy, clipboard locks, elevated-app limits). There is no clipboard code and n
 | `4d2dbb0` | Approved hook result files |
 | `9304a7f` | HKCU verb cleanup + progress update |
 | `30f50ac` | A1 gap closure (tabs, stale bench, scenario classification, matrix) |
-| (next) | A2 Send To, A3 analysis, C1 placement, final decisions |
+| `f368aab` | A2 Send To prototype path and delivery evidence |
+| `211ced6` | C1 overlay placement at 125% scaling |
+| `4e8c88d` | Final decisions and 4B plan |
+| (this commit) | Consolidated manual test sheet + manual instrumentation |

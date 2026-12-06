@@ -481,6 +481,9 @@ The fallback is a global `WH_KEYBOARD_LL` hook, installed **only while the menu 
 
 ## 13. Everything still untested
 
+The consolidated, ordered hands-on sheet is `docs/milestone-4-manual-tests.md`; fill its tables and
+return them. The list below is the source of that sheet.
+
 Tabs (all five probes); real-key focus trials; Send To UI with 10 files; Send To in search/Home;
 verb multi-select (retired); >260-character paths; long paths on a long-path-enabled machine;
 `search-ms` in the real UI; elevated Explorer; mixed-DPI/multi-monitor and scales other than 125%;
@@ -496,16 +499,18 @@ Recycle Bin; clipboard (not built); drag-and-drop.
 
 ## 14. Milestone 4B plan (small steps)
 
-1. **Guarded tab probe.** Make `TabProbe` print one JSON line to `results/` and run the manual tab
-   checklist. Decide duplicate-name behavior and whether Shell.Application lists every tab.
-2. **Real-key focus trials.** Run the §9 checklist (20x direct, 20x attach, 20x hook). Pick the
+1. **Guarded tab probe.** Run `docs/milestone-4-manual-tests.md` §1 with
+   `spikes.shell.TabManual`, which writes `results/manual-tabs.jsonl`. Decide duplicate-name
+   behavior and whether Shell.Application lists every tab.
+2. **Real-key focus trials.** Run the sheet §2 (20x direct, 20x attach, 20x hook). Pick the
    default from the result, not from the synthetic run.
-3. **Send To hands-on.** Run §3.3 with 10 files, search results and Home. If Explorer launches once
-   per file, add burst merging to the receiver; if it launches once with 10 paths, keep it simple.
+3. **Send To hands-on.** Run sheet §3 with 10 files, search results and Home. If Explorer launches
+   once per file, add burst merging to the receiver; if it launches once with 10 paths, keep it
+   simple.
 4. **Overlay interaction.** Test outside-click, click-through, Escape, and whether Explorer gets the
    click after cancel; add a click-through region only if needed.
-5. **Display matrix.** Test 100/150/175%, a second monitor, mixed DPI scales, negative coordinates;
-   replace the primary-screen assumption with per-screen lookup.
+5. **Display matrix.** Run sheet §4: 100/150/175%, a second monitor, mixed DPI scales, negative
+   coordinates; replace the primary-screen assumption with per-screen lookup.
 6. **Long paths and elevation.** Test >260 on a long-path-enabled machine; document elevated
    Explorer as unsupported and show a clear message.
 7. **Launcher fallback.** If the pipe is absent, start the app with the argv; implement second-launch
