@@ -10,7 +10,7 @@ Status legend: **Not started** / **Partly written** / **Written, not run** / **R
 
 | ID | Spike | Status | Evidence in `spikes/results/` |
 |----|-------|--------|-------------------------------|
-| A1 | Read Explorer selection via Shell COM | **Run with real results** | `bench-01.jsonl`, `bench-10.jsonl`, `bench-315.jsonl`, `bench-ten-single.jsonl`, `scenarios.jsonl`, `scenarios2.jsonl`, `search.jsonl` |
+| A1 | Read Explorer selection via Shell COM | **Run with real results** (tabs unverified) | `bench-01.jsonl`, `bench-10.jsonl`, `bench-315.jsonl`, `bench-ten-single.jsonl`, `scenarios.jsonl`, `scenarios2.jsonl`, `search.jsonl` |
 | A2 | Send To / right-click verb launches app with paths | **Run with real results (single file only)** | `verb-single.jsonl`, `verb-receiver-single.jsonl`, `verb-menu-single.jsonl`, `verb-menu-probe.jsonl` |
 | A3 | Clipboard fallback | **Not started** | — (no clipboard code, no result file) |
 | B1 | `RegisterHotKey` (JNA) vs JNativeHook | **Run with real results** | `hotkey.jsonl` |
@@ -147,6 +147,23 @@ not completed spikes.
 - Tray `Open` / `Pause` / `Exit` and double-click were wired but **not clicked by a human**;
   only programmatic install was verified.
 
+## Session 2 — A1 gap closure
+
+- **Tabs:** no saved output exists for `TabProbe*` / `TabOrderProbe` / `TabSelectionCheck`, so the
+  tab behaviour is **unverified**. The active-tab matching design and a manual checklist are in
+  `milestone-4-decision.md`.
+- **`bench-ten-single` zero-item helpers:** explained as a stale result. The earlier harness did not
+  pass the target HWND, so the helpers read the foreground window (the user's original window).
+  Current code passes the HWND; later benchmarks show 0 failures. A regression comment was added to
+  `SelectionBench.java`; no behavioural change.
+- **Scenario failures classified:**
+  - unicode folder: **test expectation was wrong** — the folder has 5 files, not 6; 5/5 read.
+  - spaces folder: **timing/launcher issue**; rerun read 6/6.
+  - over-260 path: **likely real limitation**, untested.
+  - `shell:Home`: **launcher/URI issue**; Quick Access CLSID works.
+  - `search-ms`: **launcher/timing issue**; a manually opened search view read 358 items.
+- The final A1 matrix is in `milestone-4-decision.md`.
+
 ## Read-only / cleanup status (as of this audit)
 
 - `C:\dev\spike-testdata` was only read; nothing moved or deleted.
@@ -169,4 +186,5 @@ not completed spikes.
 |--------|----------|
 | `9293bb3` | WIP: Milestone 4A spikes (unverified) |
 | `4d2dbb0` | Approved hook result files |
-| (next) | HKCU verb cleanup + progress update |
+| `9304a7f` | HKCU verb cleanup + progress update |
+| (next) | A1 gap closure (tabs, stale bench, scenario classification, matrix) |

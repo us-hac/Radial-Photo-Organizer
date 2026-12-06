@@ -41,6 +41,97 @@ Known limits to design around:
 - `shell:Home` did not open, although the Quick Access CLSID namespace did.
 - Reading 315 items takes ~0.5–0.8 s, so the UI must not block on it; read asynchronously and cache.
 
+### A1 final selection matrix
+
+| Case | Expected | Observed | Verdict | Evidence |
+|------|----------|----------|---------|----------|
+| Single file, `ten` | 1 | 1 | **Pass** | `bench-ten-single` (JNA only) |
+| 10 files, `ten` | 10 | 10 | **Pass** | `bench-10` |
+| 315 files, `images` | 315 | 315 | **Pass** | `bench-315` |
+| Cold start, 1 file | 1 | 1 | **Pass** | `bench-01` |
+| Two separate Explorer windows | 315 / 10 | 315 / 10 | **Pass** | `scenarios` |
+| Mixed files and folders | 30 | 30 (1 folder, 0 PNG) | **Pass** | `scenarios` |
+| Spaces + unicode, 315 items | 315 distinct, 0 missing | 315 distinct, 0 missing | **Pass** | `scenarios` |
+| No selection | 0 | 0 | **Pass** | `scenarios` |
+| Unicode folder `café crème` | **5** (corrected; test said 6) | 5 | **Pass after fixing the expectation** | folder listing + `scenarios2` |
+| Spaces folder | 6 | 6 | **Pass** | `scenarios2` |
+| Long item name | 1 | 1 | **Pass** | `scenarios2` |
+| Second volume `Y:\pictures` | 2 | 2 | **Pass** | `scenarios` |
+| This PC / Libraries / Desktop / OneDrive Pictures | 0, readable | 0, no error | **Pass** | `scenarios` |
+| Quick Access CLSID namespace | 0, readable | 0, no error | **Pass** | `scenarios2` |
+| Path > 260 characters | at least 1 | Explorer did not open it | **Untested / likely real limitation** | `scenarios` |
+| `shell:Home` | window opens | could not open | **Test/launcher issue** | `scenarios` |
+| Search results via harness | window opens | no window appeared | **Test/launcher/timing issue** | `scenarios`, `scenarios2` |
+| Search results opened manually | readable | 358 items, no error | **Pass** | `search.jsonl` |
+| Several tabs in one window | active tab only | no saved output | **Unverified** | — |
+
+### Windows 11 tabs: what is known and what is not
+
+**I have no saved tab result.** `TabProbe`, `TabProbe2`, `TabProbe3`, `TabOrderProbe` and
+`TabSelectionCheck` print to stdout; none of their output was redirected into `spikes/results/`.
+They may have been run interactively, but I cannot claim a result, so this is **unverified**.
+
+How the code is meant to work:
+
+1. `Shell.Application.Windows()` is assumed to expose one `ShellWindow` item per tab, with the
+   same top-level `HWND` for tabs in one window.
+2. The active tab is identified by walking the window's children and taking the text of the first
+   `ShellTabWindowClass` (`ShellSelection.activeTabName`). If there is no such child, it falls back
+   to the window title before ` - `.
+3. `selectionForActive(hwnd)` collects every `ShellWindow` whose `HWND` matches, then matches each
+   candidate's `LocationName` (or URL last segment) against that active-tab text. Exactly one match
+   wins; duplicate names or no match produce an error.
+
+Reliability is therefore bounded by three unverified assumptions: Shell.Application really lists
+every tab, the first `ShellTabWindowClass` in enum order really is the active tab, and tab display
+names are unique. Duplicate folder names are explicitly ambiguous. Production code must treat
+`error != null` as "do not act", not as a readable selection (some spike probes were looser).
+
+**Manual checklist (needs your hands; guarded `TabProbe` variant to be added in 4B):**
+
+1. Open one Explorer window and create three tabs (`Ctrl+T`), navigating them to
+   `spike-testdata\ten`, `spike-testdata\mixed`, and `spike-testdata\images`.
+2. Select a different number of items in each tab (for example 1, 10, 315).
+3. Make `mixed` the active tab and run the probe; report the returned `activeTab`, `candidates`,
+   `count`, and any error.
+4. Switch to `ten`, run again, then switch to `images`, run again. Report the same four values.
+5. Open a second tab to the **same folder** as another tab and repeat; report whether it returns an
+   ambiguity error instead of guessing.
+
+### Why `bench-ten-single` shows 0 items for the helper transports
+
+This file is **stale**, not a current bug:
+
+- It lacks the `jna-paths-only` line that the current `SelectionBench` always emits, so it was
+  produced by an earlier version of the harness.
+- That earlier version asked the PowerShell per-call, PowerShell helper and JNA helper to read the
+  selection **without passing the target HWND**. The helpers then fell back to the foreground
+  window. The harness had already returned focus to the original window (Chrome), so all three read
+  Chrome and returned 0.
+- In-process JNA always passed the HWND, so it kept working, which matches the file.
+
+The current code passes `target.hwnd()` to every transport (`-Hwnd` for the PowerShell script,
+`select <hwnd>` for the helpers). The later `bench-01`, `bench-10` and `bench-315` runs show
+0 failures and correct counts, which confirms the fix. I added a regression comment in
+`SelectionBench.java`; no behavioural change was needed.
+
+### Classification of the failing scenarios
+
+- **Unicode folder** — **test expectation error, not a COM failure.** The folder contains
+  `memo.txt` plus four PNGs, i.e. **5 files**, while `scenarios2` expected 6. It read 5 of 5
+  correctly. The earlier "could not open folder" was a launcher/timing problem that disappeared on
+  rerun.
+- **Spaces folder** — **test/timing problem.** The first run could not open the window; the rerun
+  read 6 of 6.
+- **Over-260-character path** — **likely a real limitation, unproven.** Explorer did not open the
+  path from the harness, so the selection read was never exercised. Needs a long-path-enabled
+  machine and a manual check.
+- **`shell:Home`** — **test/launcher problem.** The URI did not open; the Quick Access CLSID
+  namespace did open and was readable with 0 items. Use the CLSID, not `shell:Home`.
+- **`search-ms`** — **test/launcher/timing problem, not a COM read failure.** The harness could not
+  make the search window appear reliably, but a manually opened search view was read successfully
+  (`search.jsonl`, 358 items). Needs a manual confirmation in the real UI.
+
 ## A2 — Send To / verb path
 
 **Decision: keep the registry verb as an explicit secondary "send to organizer" entry, but treat

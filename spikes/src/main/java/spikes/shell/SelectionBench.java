@@ -114,6 +114,9 @@ public final class SelectionBench {
         jna.close();
 
         // 2. New PowerShell process per call.
+        // Always pass the target HWND. Omitting it makes every helper fall back to the foreground
+        // window, which by this point is the user's original window, not the test Explorer window.
+        // That was the cause of the 0-item helper results in the stale bench-ten-single.jsonl.
         emit("powershell-per-call", folder, expected, -1, -1,
                 measure(expected, () -> runPowerShellPerCall(psScript, target.hwnd())));
 
