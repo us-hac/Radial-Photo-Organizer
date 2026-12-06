@@ -11,11 +11,11 @@ Status legend: **Not started** / **Partly written** / **Written, not run** / **R
 | ID | Spike | Status | Evidence in `spikes/results/` |
 |----|-------|--------|-------------------------------|
 | A1 | Read Explorer selection via Shell COM | **Run with real results** (tabs unverified) | `bench-01.jsonl`, `bench-10.jsonl`, `bench-315.jsonl`, `bench-ten-single.jsonl`, `scenarios.jsonl`, `scenarios2.jsonl`, `search.jsonl` |
-| A2 | Send To / right-click verb launches app with paths | **Run with real results (single file only)** | `verb-single.jsonl`, `verb-receiver-single.jsonl`, `verb-menu-single.jsonl`, `verb-menu-probe.jsonl` |
-| A3 | Clipboard fallback | **Not started** | — (no clipboard code, no result file) |
+| A2 | Send To / right-click verb launches app with paths | **Run with real results (launcher/receiver path; Explorer Send To UI unverified)** | `verb-*.jsonl`, `sendto.jsonl`, `sendto-summary.jsonl`, `sendto-unicode-summary.jsonl` |
+| A3 | Clipboard fallback | **Analysis only, not tested** (deliberately not built) | — (no clipboard code) |
 | B1 | `RegisterHotKey` (JNA) vs JNativeHook | **Run with real results** | `hotkey.jsonl` |
 | B2 | Mouse-trigger feasibility (`Ctrl` + middle click) | **Run with real results** | `mouse.jsonl` |
-| C1 | Transparent, always-on-top JavaFX stage over Explorer | **Run with real results** | `overlay.jsonl` |
+| C1 | Transparent, always-on-top JavaFX stage over Explorer | **Run with real results** (placement measured) | `overlay.jsonl`, `display.jsonl` |
 | C2 | Receive keyboard input in the overlay | **Run with real results** | `overlay.jsonl`, `hookkeys.jsonl`, `hookkeys2.jsonl` |
 | C3 | Return focus / preserve Explorer selection | **Run with real results** | `overlay.jsonl`, `hookkeys.jsonl` |
 | D | Tray icon, background mode, single instance | **Run with real results** | `tray-first.jsonl`, `tray-second.jsonl`, `tray-first.err.txt` |
@@ -45,39 +45,44 @@ not completed spikes.
 
 - `bench-ten-single.jsonl`: single-selection mode works only for in-process JNA (31.70 ms,
   0 failures). The PowerShell-per-call and both helper transports recorded 0 selected items on
-  20/20 runs even though setup confirmed 1 — **failure** for helper transports in single-select mode.
+  20/20 runs. **This is a stale result, explained in §2.3 of the decision doc:** the earlier harness
+  did not pass the target HWND, so the helpers read the foreground window. Current code passes it.
 - Scenario sweep (`scenarios.jsonl`) passes: two windows (315 and 10, same HWND set), mixed types
   (30; 1 folder, 0 images), spaces+unicode folder (315 distinct, 0 missing on disk), no selection
   (0), second volume `Y:\pictures` (2), This PC, Libraries, Desktop, OneDrive Pictures (0 each).
   Fails: unicode folder could not open, spaces folder could not open, >260-char path not opened by
   Explorer, `shell:Home` could not open, `search-ms` window could not open.
 - Retry sweep (`scenarios2.jsonl`): spaces folder **pass** (6/6), long item name **pass** (1/1),
-  Quick Access CLSID namespace **pass** (0 selected, no error), unicode folder **partial/fail**
-  (5 of 6 selected), search results **fail** (no window appeared).
+  Quick Access CLSID namespace **pass** (0 selected, no error), unicode folder **pass after
+  correcting the expectation** (5 files on disk, 5 selected), search results **fail** (no window
+  appeared).
 - `search.jsonl`: a separate manual search-results read succeeded once (`count=358`, `err=null`).
 
 ### A2 — Send To / right-click verb
 
-- Implemented as an HKCU context-menu verb named `RadialSpike` for `*` and `Directory`
-  (see `tools/register-verb.ps1`), launching `native/VerbLauncher.exe`, which forwards argv over the
-  `radial-spike-verb` named pipe to `VerbReceiver.java`.
-- Single-file delivery **works**: `verb-receiver-single.jsonl` recorded one path each for
-  ASCII, spaces (`my holiday photos\beach 01.png`) and unicode (`café crème\unicode-01.png`).
-- The launcher's latency field is broken: `fromProcessStartMs` / `fromMainMs` are large negative
-  numbers (~`-6.2e13`). `count` and `argv` are correct.
-- Context-menu invocation was exercised once (`verb-menu-single.jsonl`:
-  `selected=10`, `invoked`, label `RadialSpike`, `elapsedMs=2875`), but the Win32 popup enumeration
-  saw 0 menu windows (`verb-menu-probe.jsonl`: `menu-windows=0`, `classes=[]`), so the Windows 11
-  XAML menu needs a UI Automation step that is not saved in `spikes/`.
-- **Multi-file delivery through the verb is not verified.** Registered with
-  `MultiSelectModel=Single`; no result file shows 10 paths arriving from one invocation.
-- **Send To is not implemented** as a test path. Only `unregister-verb.ps1` knows about a Send To
-  shortcut (`Radial Photo Organizer (spike).lnk`); no script creates it, and it is not present.
+- The registry verb `RadialSpike` was implemented for `*` and `Directory`, used
+  `MultiSelectModel=Single`, and launched `native/VerbLauncher.exe` (named pipe
+  `radial-spike-verb` → `VerbReceiver`). Single-file delivery worked; multi-file delivery through
+  the verb was never proven. **The verb was removed** with `tools/unregister-verb.ps1`.
+- `tools/register-sendto.ps1` creates a per-user Send To shortcut to the launcher;
+  `tools/unregister-sendto.ps1` removes it. Both were run and verified.
+- Two launches with 10 paths each produced **2 connections × 10 items** (`sendto.jsonl`), including
+  spaces and `café crème`; `sendto-summary.jsonl` is `pass=true`.
+- The `VerbReceiver` timing bug is fixed; new process→receive values are 138.16 / 116.46 ms and
+  main→receive 19.33 / 16.84 ms. `verb-receiver-single.jsonl` is historical (pre-fix).
+- Unicode evidence: the first run was corrupted by the receiver's console encoding; with
+  `-Dstdout.encoding=UTF-8` it is preserved (`sendto-unicode-summary.jsonl`).
+- **Not tested:** the real Explorer Send To UI with a multi-selection. The automated attempt failed
+  because `FolderItems.InvokeVerb` is not available on this build (error 438). See the hands-on
+  checklist in the decision doc.
+- On Windows 11, Send To and the old registry verb are both in **Show more options**, not the new
+  compact menu.
 
 ### A3 — Clipboard fallback
 
-**Not started.** A repository-wide search for clipboard APIs (`CF_HDROP`, `GetClipboard`,
-`Set-Clipboard`, `Get-Clipboard`, WinForms clipboard) found nothing.
+**Analysis only; deliberately not built.** The decision doc records why it is a last resort
+(overwrites the clipboard, needs a synthetic `Ctrl+C` and focus/timing, copy-vs-cut semantics,
+privacy, clipboard locks, elevated-app limits). There is no clipboard code and no result file.
 
 ### B1 — Global shortcut
 
@@ -110,6 +115,16 @@ not completed spikes.
   over a live Explorer window with 10 items selected.
 - Window style observed: `exStyle=0x80008` = `WS_EX_TOPMOST (0x8)` + `WS_EX_LAYERED (0x80000)`;
   `toolWindow=false`, `appWindow=false`, `noActivate=false`.
+
+`display.jsonl` (read-only placement probe):
+
+- Windows scaling is **125%** (AppliedDPI 120); physical 1920x1080, JavaFX logical 1536x864,
+  `outputScale=1.25`.
+- Raw cursor (1278,425) / 1.25 = (1022.4,340), matching the logical cursor, so the overlay's
+  physical-to-logical conversion is correct on this display.
+- The production clamp keeps the 260 px ring fully inside the screen at all four corners; the centre
+  is shifted by up to 130 px at the edges.
+- Only one monitor and 125% were measured; mixed-DPI multi-monitor is still untested.
 
 ### C2 — Keyboard input
 
@@ -164,12 +179,27 @@ not completed spikes.
   - `search-ms`: **launcher/timing issue**; a manually opened search view read 358 items.
 - The final A1 matrix is in `milestone-4-decision.md`.
 
+## Session 3 — A2 / A3 / C1 / final decisions
+
+- **A2 Send To:** register/unregister scripts added and run. Launcher + receiver delivered
+  2 × 10 paths with spaces and unicode; timing fixed. The real Explorer Send To click is still
+  unverified (automation via `FolderItems.InvokeVerb` is unavailable, error 438). Checklist is in
+  the decision doc.
+- **A3:** analysis written; no code, marked **not tested**.
+- **C1:** `DisplayProbe` measured 125% scaling, logical 1536x864, physical 1920x1080, `outputScale`
+  1.25; cursor conversion matches; corner clamping keeps the ring on-screen.
+- **Simulated vs real input:** documented that every key/mouse event was `SendInput`; a real-key
+  20-try checklist is in the decision doc.
+- **Final decision doc** now includes the A/B/C recommendation with fallbacks, pinned dependency
+  versions, hook security notes, user-facing limitations, the untested list, and the 4B plan.
+
 ## Read-only / cleanup status (as of this audit)
 
 - `C:\dev\spike-testdata` was only read; nothing moved or deleted.
 - HKCU verb `RadialSpike` was removed from both `*` and `Directory` with
   `spikes/tools/unregister-verb.ps1`; verification reports both keys gone.
-- Send To has **no** spike shortcut.
+- The Send To shortcut was created for the test and **removed afterwards** with
+  `unregister-sendto.ps1`; `Test-Path` reports false.
 - No scheduled tasks, no `HKCU\...\Run` spike entries, no leftover Explorer windows on
   `spike-testdata`, no `radial-spike-single.lock`, no verb fallback log.
 - `Ctrl+Alt+F9` and `Ctrl+Alt+F10` are currently free; no spike process is still running.
@@ -187,4 +217,5 @@ not completed spikes.
 | `9293bb3` | WIP: Milestone 4A spikes (unverified) |
 | `4d2dbb0` | Approved hook result files |
 | `9304a7f` | HKCU verb cleanup + progress update |
-| (next) | A1 gap closure (tabs, stale bench, scenario classification, matrix) |
+| `30f50ac` | A1 gap closure (tabs, stale bench, scenario classification, matrix) |
+| (next) | A2 Send To, A3 analysis, C1 placement, final decisions |
